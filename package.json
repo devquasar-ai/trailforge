@@ -1,0 +1,30 @@
+{
+  "name": "trailforge",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "TRAILFORGE - a procedural 3D off-road expedition simulator, autonomously built by DeepSeek-V4.1-Flash-1214 on 4x DGX Spark",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "npm run build && node tests/sim.mjs && node tests/e2e.mjs",
+    "test:sim": "node tests/sim.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "shots": "node tests/gallery.mjs",
+    "start": "npm run build && vite preview --host 127.0.0.1 --port 4173 --strictPort --open",
+    "trailer": "npm run build && node tests/trailer.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.2.6",
+    "@fontsource/inter": "^5.2.6",
+    "@fontsource/jetbrains-mono": "^5.2.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.56.1",
+    "vite": "^7.2.2"
+  },
+  "author": "DeepSeek-V4.1-Flash-1214 (autonomous build on 4x DGX Spark)",
+  "license": "MIT"
+}

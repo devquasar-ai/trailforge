@@ -1,0 +1,27 @@
+{
+  "project": "TRAILFORGE - Offroad Expeditions",
+  "repository": "https://github.com/devquasar-ai/trailforge",
+  "autonomous": true,
+  "made_by": "DeepSeek-V4.1-Flash-1214",
+  "hardware": "4x DGX Spark, ring-connected (TP4 ring)",
+  "recipe": "https://github.com/devquasar-ai/spark-vllm-recipes/blob/main/recipes/4x-spark-cluster/deepseek-v4.1-flash-1214-tp4-ring.yaml",
+  "autonomous_work_time": "2:55:12",
+  "agent_turns": 229,
+  "tool_calls": {
+    "total": 228,
+    "shell": 160,
+    "file_read": 68
+  },
+  "human_prompts": 2,
+  "initial_prompt": "build the best possible 3d offroad simulator game. Have high qulity graphics,  adjustable settings , at lkeast 4 cars and 5 generated terrains. Add some goals to it's fun to play. Think about extensions. Choose any technology you can do this with that is free opensource and safe. Make sure you not break my mac. If you need anything to get installed let me know now than you'll be on your own",
+  "build_session_utc": {
+    "first_prompt": "2026-12-17T04:19:25.611Z",
+    "final_build_report": "2026-12-17T07:14:52.930Z"
+  },
+  "trailer": {
+    "video": "media/trailforge-gameplay.mp4",
+    "gif": "media/trailforge-gameplay.gif",
+    "poster": "media/trailer-poster.jpg",
+    "audio": "live in-game capture (procedural engine, music, ambience and SFX)"
+  }
+}
