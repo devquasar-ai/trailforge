@@ -73,6 +73,8 @@ export class Game {
     this.ready = false;
     this.acc = 0;
     this.flipTimer = 0;
+    this.wreckTimer = 0;
+    this._damageSmoke = 0;
     this.elapsed = 0;
     this.fpsAvg = 60;
     this.dustAcc = 0;
@@ -261,10 +263,11 @@ export class Game {
     const model = buildVehicleModel(spec, livery.id === 'factory' ? null : livery);
     this.model = model;
     this.scene.add(model.root);
+    this.audio.setVehicle(spec.id);
     this.physics = new VehiclePhysics(spec);
     const start = pose || this.world.route.start;
     this.physics.resetPose(start.x, start.z, start.yaw, this.world.field);
-    this._physEnv = { surface: this.world.def.surface, fluid: this.world.def.fluid, assists: { stability: this.store.settings.stabilityAssist } };
+    this._physEnv = { surface: this.world.def.surface, fluid: this.world.def.fluid, colliders: this.world.colliders, boundaryRadius: this.world.boundaryRadius, assists: { stability: this.store.settings.stabilityAssist } };
     for (let i = 0; i < 55; i++) this.physics.step(FIXED_DT, { throttle: 0, brake: 0.3, steer: 0, handbrake: 1, lowRange: false }, this.world.field, this._physEnv);
     syncVehicleModel(model, this.physics, FIXED_DT);
     this._attachHeadlights();
@@ -354,6 +357,7 @@ export class Game {
     }
     this.mode = mode === 'freeroam' ? 'freeroam' : 'expedition';
     this.audio.resume();
+    this.audio.setVehicle(this.model.spec.id);
     this.audio.setBiome(this.world.def.soundscape);
     this.audio.setDriving(true);
     this.ui?.closeModal?.();
@@ -361,7 +365,9 @@ export class Game {
     this.ui?.hidePause?.();
     const route = this.world.route;
     this.physics.resetPose(route.start.x, route.start.z, route.start.yaw, this.world.field);
-    this._physEnv = { surface: this.world.def.surface, fluid: this.world.def.fluid, assists: { stability: this.store.settings.stabilityAssist } };
+    this.physics.resetDamage();
+    this.wreckTimer = 0; this._damageSmoke = 0;
+    this._physEnv = { surface: this.world.def.surface, fluid: this.world.def.fluid, colliders: this.world.colliders, boundaryRadius: this.world.boundaryRadius, assists: { stability: this.store.settings.stabilityAssist } };
     for (let i = 0; i < 20; i++) this.physics.step(FIXED_DT, { throttle: 0, brake: 0.3, steer: 0, handbrake: 1, lowRange: false }, this.world.field, this._physEnv);
     syncVehicleModel(this.model, this.physics, FIXED_DT);
     this.session = new Session({
@@ -420,6 +426,7 @@ export class Game {
     this.physics.resetPose(route.start.x, route.start.z, route.start.yaw, this.world.field);
     for (let i = 0; i < 45; i++) this.physics.step(FIXED_DT, { throttle: 0, brake: 0.3, steer: 0, handbrake: 1 }, this.world.field, this._physEnv);
     syncVehicleModel(this.model, this.physics, FIXED_DT);
+    this.physics.resetDamage();
     if (this.world) { this.world.tracks.reset(); this.world.particles.clear(); this.world.routeVisuals.group.visible = false; }
     this.rig.setMode('showcase');
     this.rig.showcaseFor(this.model.spec, { garage: false });
@@ -478,6 +485,8 @@ export class Game {
 
   resetVehicle(reason = 'manual', message = null) {
     if (!this.physics || !this.world) return;
+    // A wrecked rig is recovered by the wreck timer, never by a free reset.
+    if (this.physics.wrecked && reason !== 'wreck') return;
     const pose = this.session ? this.session.resetPose(this.physics) : this.world.route.start;
     this.physics.resetPose(pose.x, pose.z, pose.yaw, this.world.field);
     this.world.tracks.reset();
@@ -486,7 +495,7 @@ export class Game {
     if (this.session) this.session.registerReset();
     if (reason !== 'start') {
       const msg = message || (reason === 'lava' ? 'LAVA — RECOVERED TO LAST CHECKPOINT' : reason === 'swamp' ? 'SWAMPED — RECOVERED TO LAST CHECKPOINT' : 'VEHICLE RECOVERED');
-      this.ui?.toast(msg, 'warn', '', 2.4);
+      this.ui?.toast(msg, 'warn', '', reason === 'wreck' ? 3.0 : 2.4);
       this.audio.sfx(reason === 'lava' ? 'sizzle' : 'reset');
       this.rig.addShake(0.25);
     }
@@ -524,7 +533,8 @@ export class Game {
   _onCache(i, cache, all) {
     this.audio.sfx('cache');
     this._burstAt(cache.x, cache.h + 0.9, cache.z, ['#ffd45c', '#ffb238', '#fff2c2'], 30, 2.6, 6.2, { life: 1.5, size: 0.14, gravity: 4.2 });
-    this.ui?.toast(`SUPPLY CACHE ${this.session.cachesFound} / ${this.session.route.caches.length}`, 'cache');
+    const healed = this.physics ? this.physics.repair(18) : 0;
+    this.ui?.toast(`SUPPLY CACHE ${this.session.cachesFound} / ${this.session.route.caches.length}`, 'cache', healed > 0.5 ? `+${Math.round(healed)} INTEGRITY` : '');
     if (all) setTimeout(() => { if (this.session && this.state === 'playing') this.ui?.toast('ALL CACHES FOUND — GOLD TIME UNLOCKED', 'cache'); }, 900);
     this.world.setRouteState(this._routeState());
   }
@@ -541,6 +551,14 @@ export class Game {
     this.rig.addShake(0.22 + k * 0.65);
     const def = this.world.def;
     const col = this.world.def.dust.color;
+    // Hard landings hurt: long-travel rigs absorb more than stiff, short-travel ones.
+    if (air > 0.32 && vy < -8.5) {
+      const spec = this.physics.spec;
+      let travel = spec.susp.travel;
+      for (const ax of spec.axles) travel = Math.max(travel, ax.travel ?? spec.susp.travel);
+      const dmg = clamp((Math.abs(vy) - 8.5) * 1.3 * (0.52 / travel), 0, 16);
+      if (dmg > 0.4) this.physics.applyDamage(dmg, 'landing', this.physics.pos.x, this.physics.pos.z, Math.abs(vy), true);
+    }
     for (const wh of this.physics.wheels) {
       if (!wh.contact) continue;
       const c = wh.contactPoint;
@@ -635,6 +653,11 @@ export class Game {
     old.dispose();
     this.world = new World({ scene: this.scene, renderer: this.renderer, def, variant, settings: this.store.settings });
     this.world.applyViewDistance(this.store.settings.viewDistance);
+    if (this._physEnv) {
+      this._physEnv.surface = def.surface; this._physEnv.fluid = def.fluid;
+      this._physEnv.colliders = this.world.colliders; this._physEnv.boundaryRadius = this.world.boundaryRadius;
+    }
+    this._repositionBoundaryEdge();
     if (this.session) this.session.route = this.world.route;
     // Route geometry is deterministic for the same seed, so gate/cache indices stay aligned.
     this.world.setRouteState(this._routeState());
@@ -642,6 +665,15 @@ export class Game {
     this._applyRenderConfig();
     this._needsWorldRebuild = false;
     this.ui?.hideLoading();
+  }
+
+  // If a rebuild leaves the car beyond the boundary (settings rebuild while parked at the rim), nudge it inside.
+  _repositionBoundaryEdge() {
+    if (!this.physics || !this.world) return;
+    const R = this.world.boundaryRadius - 4;
+    const p = this.physics.pos;
+    const r = Math.hypot(p.x, p.z);
+    if (r > R) { p.x *= R / r; p.z *= R / r; p.y = this.world.field.heightAt(p.x, p.z) + 1.2; this.physics.vel.x = this.physics.vel.y = this.physics.vel.z = 0; }
   }
 
   _routeState() {
@@ -731,7 +763,23 @@ export class Game {
         gravity: -0.35, drag: 1.1, buoy: 0.25, fadeIn: 0.15,
       });
     }
-    // Sparks / debris when the chassis grinds on the ground.
+    // A wounded rig starts smoking from under the bonnet.
+    const health = ph.health;
+    if (health < 55) {
+      this._damageSmoke += dt * (55 - health) / 55;
+      if (this._damageSmoke > 0.11) {
+        this._damageSmoke = 0;
+        this._localToWorld((Math.random() - 0.5) * 0.5, 0.85, -1.0 - Math.random() * 0.45, this._tmp);
+        p.emit({
+          x: this._tmp.x, y: this._tmp.y, z: this._tmp.z,
+          vx: (Math.random() - 0.5) * 0.7 + ph.vel.x * 0.08, vy: 0.9 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.7 + ph.vel.z * 0.08,
+          life: 0.8 + Math.random() * 0.5, size: 0.22 + (55 - health) * 0.004, sizeEnd: 1.3 + Math.random() * 0.7,
+          color: health < 28 ? '#262423' : '#4a4846', alpha: 0.2 + (55 - health) * 0.003, gravity: -0.45, drag: 0.9, buoy: 0.3, fadeIn: 0.18,
+        });
+      }
+    }
+
+    // Sparks / debris when the chassis grinds on the ground.    // Sparks / debris when the chassis grinds on the ground.
     if (ph.scrape > 0.32 && speed > 2.5) {
       const m = ph.rotationMatrix();
       const lx = (Math.random() < 0.5 ? -1 : 1) * 0.7, lz = (Math.random() - 0.5) * 2.6;
@@ -748,8 +796,40 @@ export class Game {
     }
   }
 
+  // Turn physics obstacle-impact events into audio, shake, debris and HUD feedback.
+  _consumeImpact() {
+    const ph = this.physics;
+    if (!ph || !ph.impact) return;
+    const ev = ph.impact;
+    ph.impact = null;
+    const k = clamp01(ev.intensity);
+    this.audio.sfx('crash', k);
+    this.rig.addShake(0.18 + k * 0.85);
+    const y = ph.pos.y + 0.25;
+    if (ev.type === 'tree') {
+      const tc = this.world.def.decor.trees.colors;
+      this._burstAt(ev.x, y, ev.z, ['#7a5a38', '#a37a4a', tc[0] || '#3f6642', tc[1] || '#34583a'], 16, 2.0, 5.4, { life: 0.95, size: 0.12, gravity: 6.5 });
+    } else {
+      const rc = this.world.def.decor.rocks.colors;
+      this._burstAt(ev.x, y, ev.z, [rc[0] || '#777777', '#b3aca1', '#ffb347', '#ffd98a'], 18, 2.2, 5.8, { life: 0.75, size: 0.14, gravity: 6.0 });
+    }
+  }
+
+  // Wrecked rigs are patched up at the last checkpoint: +5 s on the clock and 55% integrity.
+  _checkWreck(dt) {
+    if (this.state !== 'playing' || !this.physics) { this.wreckTimer = 0; return; }
+    if (!this.physics.wrecked) { this.wreckTimer = 0; return; }
+    this.wreckTimer += dt;
+    if (this.wreckTimer > 0.85) {
+      this.wreckTimer = 0;
+      if (this.session) this.session.addTimePenalty(5);
+      this.physics.repair(55);
+      this.resetVehicle('wreck', 'WRECKED — PATCHED TO 55% · +5s');
+    }
+  }
+
   _checkHazards(dt) {
-    if (this.state !== 'playing' || !this.session || this.session.finished) return;
+    if (this.state !== 'playing' || !this.session || this.session.finished || this.physics.wrecked) return;
     const tel = this.physics.telemetry;
     if (tel.hazard === 'lava') { this.resetVehicle('lava', 'LAVA — RECOVERED TO LAST CHECKPOINT'); return; }
     if (tel.hazard === 'swamp') { this.resetVehicle('swamp', 'SWAMPED — RECOVERED TO LAST CHECKPOINT'); return; }
@@ -789,7 +869,8 @@ export class Game {
         if (this.state !== 'playing') break;
       }
       if (steps >= 6) this.acc = 0;
-      if (this.state === 'playing') this._checkHazards(dt);
+      if (this.state === 'playing') { this._checkHazards(dt); this._checkWreck(dt); }
+      this._consumeImpact();
       syncVehicleModel(this.model, this.physics, dt);
       this.rig.updateGame(dt, this.physics, this.world.field);
       this.world.update(dt, this.camera);
@@ -866,7 +947,18 @@ export class Game {
           nextGate: game.session?.nextGate, gatesPassed: game.session?.gatesPassed, cachesFound: game.session?.cachesFound,
           timer: game.session?.timer, started: game.session?.started, finished: game.session?.finished, stars: game.session?.stars,
           best: game.store.bestFor(game.world?.def.id), totalStars: game.store.totalStars(),
+          health: game.physics?.health, wrecked: game.physics?.wrecked, wrecks: game.physics?.stats?.wrecks,
+          hits: game.physics?.stats?.hits, colliders: game.world?.colliders?.length,
           worldMs: game.worldBuildMs, fps: game.fpsAvg,
+          sound: game.audio.vehicle, audioOn: !!game.audio.ctx,
+        };
+      },
+      audioInfo() {
+        const p = game.audio.profile;
+        return {
+          vehicle: game.audio.vehicle, active: !!game.audio.ctx, ctxState: game.audio.ctx?.state || 'none',
+          base: p.base, span: p.span, drive: p.drive, osc: p.osc.map((o) => o.type),
+          lope: p.lope.depth, whine: !!p.whine, rumble: p.rumble.gain, pop: p.pop,
         };
       },
     };

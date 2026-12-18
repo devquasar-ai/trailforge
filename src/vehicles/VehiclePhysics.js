@@ -98,6 +98,15 @@ export class VehiclePhysics {
     ];
     for (const bp of this.bodyPoints) bp.y += this.mountY;
 
+    // Chassis collision proxy: overlapping circles along the centreline used
+    // against trees, rocks, landmarks and the map boundary.
+    const cw = spec.inertia.width, cl = spec.inertia.length;
+    this.circleRadius = Math.min(spec.track * 0.5 + 0.12, cw * 0.47);
+    const cCount = spec.axles.length > 2 ? 4 : 3;
+    const halfSpan = Math.max(0.3, cl * 0.5 - this.circleRadius * 0.58);
+    this.collisionCircles = [];
+    for (let i = 0; i < cCount; i++) this.collisionCircles.push({ z: -halfSpan + (2 * halfSpan) * (i / (cCount - 1)), r: this.circleRadius });
+
     // Dynamic state
     this.pos = { x: 0, y: 0, z: 0 };
     this.vel = { x: 0, y: 0, z: 0 };
@@ -110,8 +119,16 @@ export class VehiclePhysics {
     this.airTime = 0;
     this.groundTime = 0;
     this._revHold = 0;
+    this._driveSmooth = 0;
     this.scrape = 0;
     this.hazard = null; // 'lava' | 'swamp' | null set by step()
+    this.maxHealth = 100;
+    this.health = 100;
+    this.wrecked = false;
+    this.impact = null;            // last damaging obstacle impact (consumed by Game)
+    this.collisionCooldown = 0;
+    this.boundaryContact = 0;
+    this.stats = { hits: 0, wrecks: 0, damageTaken: 0, treeHits: 0, rockHits: 0 };
     this.oob = false;
     this.gear = 'N';
     this.rpm = 0.2;
@@ -119,7 +136,7 @@ export class VehiclePhysics {
     this.telemetry = {
       speed: 0, kmh: 0, forwardSpeed: 0, gear: 'N', rpm: 0.2, contacts: 0,
       airborne: false, allWheels: true, steer: 0, throttle: 0, brake: 0,
-      handbrake: 0, lowRange: false, slip: 0, hazard: null, gLat: 0, gLong: 0,
+      handbrake: 0, lowRange: false, slip: 0, hazard: null, health: 100, wrecked: false,
     };
     this._m = new Float64Array(9);
     this._ground = {};
@@ -170,13 +187,50 @@ export class VehiclePhysics {
     this.pos.x = x; this.pos.y = g.h + ride + 0.04; this.pos.z = z;
     this.vel.x = this.vel.y = this.vel.z = 0;
     this.omega.x = this.omega.y = this.omega.z = 0;
-    this.steerAngle = 0; this.driveCmd = 0; this.brakeCmd = 0;
+    this.steerAngle = 0; this.driveCmd = 0; this.brakeCmd = 0; this._driveSmooth = 0;
+    this._avgSlope = g.slope || 0; this._avgDepth = 0;
     this.airTime = 0; this.groundTime = 0; this.scrape = 0; this.hazard = null; this.oob = false;
     this.rotationMatrix();
   }
 
   applyImpulse(vx, vy, vz) {
     this.vel.x += vx; this.vel.y += vy; this.vel.z += vz;
+  }
+
+  // Restore integrity (cache pickups, post-wreck patch-up). Returns amount healed.
+  repair(amount) {
+    const before = this.health;
+    this.health = clamp(before + amount, 0, this.maxHealth);
+    if (this.health > 0) this.wrecked = false;
+    return this.health - before;
+  }
+
+  resetDamage() {
+    this.maxHealth = 100; this.health = 100; this.wrecked = false;
+    this.impact = null; this.collisionCooldown = 0; this.boundaryContact = 0;
+    this.stats = { hits: 0, wrecks: 0, damageTaken: 0, treeHits: 0, rockHits: 0 };
+  }
+
+  // Apply damage from an obstacle collision, hard landing or other event.
+  // `quiet` events (landings) don't emit obstacle-impact debris or count as hits.
+  applyDamage(amount, type = 'rock', x = undefined, z = undefined, speed = 0, quiet = false) {
+    if (this.wrecked) return 0;
+    amount = Math.max(0, Number(amount) || 0);
+    if (amount <= 0.01) return 0;
+    if (x === undefined) x = this.pos.x;
+    if (z === undefined) z = this.pos.z;
+    const before = this.health;
+    this.health = Math.max(0, this.health - amount);
+    const dealt = before - this.health;
+    this.stats.damageTaken += dealt;
+    if (this.health <= 0) { this.health = 0; this.wrecked = true; this.stats.wrecks++; }
+    if (!quiet) {
+      this.stats.hits++;
+      if (type === 'tree') this.stats.treeHits++;
+      else if (type === 'rock') this.stats.rockHits++;
+      this.impact = { intensity: clamp01(speed / 15 + dealt / 55), damage: dealt, type, x, z, speed };
+    }
+    return dealt;
   }
 
   step(dt, input, field, env = {}) {
@@ -231,6 +285,8 @@ export class VehiclePhysics {
     } else {
       this._revHold = 0;
     }
+    // A wrecked rig is immobilised until recovery.
+    if (this.wrecked) { driveCmd = 0; brakeCmd = Math.max(brakeCmd, 0.8); this._revHold = 0; }
     this.driveCmd = driveCmd;
     this.brakeCmd = Math.max(brakeCmd, handbrake * 0.9);
 
@@ -239,8 +295,48 @@ export class VehiclePhysics {
     const isReverse = driveCmd < 0;
     const vmaxEff = eng.vmax * (isReverse ? eng.reverseFactor : 1) * (low ? eng.lowVmax : 1);
     const absCmd = Math.abs(driveCmd);
-    const curve = Math.max(0.06, 1.16 - Math.pow(clamp01(absFwd / vmaxEff), 1.35));
-    const driveTotal = driveCmd * eng.maxForce * torqueMult * curve;
+    const speedRatioEff = clamp01(absFwd / Math.max(1, vmaxEff));
+    // Per-rig torque band: torquey rigs (Bog Titan, Rock Kraken) pull hard from
+    // idle; the buggy and trophy truck trade low-end force for top-end speed.
+    const lowEnd = eng.lowEnd ?? 1.0;
+    const curvePower = eng.curvePower ?? 1.35;
+    let curve = lowEnd * (1.18 - Math.pow(speedRatioEff, curvePower));
+    // Tall-gearing "bog zone" (race rigs): on a steep grade [slopeLo..slopeHi]
+    // at low speed the engine can't pull hard (force drops to `floor`); it
+    // recovers once rolling above `recoverV` m/s (a run-up) or on gentle ground.
+    // This keeps fast rigs quick on open trails but lets them bog on slow climbs.
+    const crawl = eng.crawl;
+    let cutMul = 1;
+    if (crawl) {
+      // Deep mud loads the drivetrain like a steep grade: tall-geared race
+      // rigs bog in thick mud (wheelspin, slipped clutch) while low-geared
+      // trucks keep pulling.
+      const mudLoad = (this._avgDepth ?? 0) * (eng.mudBog ?? 0.55);
+      const loadSlope = Math.max(this._avgSlope ?? 0, mudLoad);
+      const sl = clamp01((loadSlope - crawl[0]) / (crawl[1] - crawl[0]));
+      const smS = sl * sl * (3 - 2 * sl);
+      const rec = clamp01((absFwd - crawl[3]) / (crawl[3] * 0.4));
+      const smV = rec * rec * (3 - 2 * rec);
+      cutMul = 1 - (1 - crawl[2]) * smS * (1 - smV);
+      curve *= cutMul;
+    }
+    if (eng.launch && cutMul > 0.9) {
+      // Bottom-end launch assist: a clutch dump / low first gear only works
+      // from a standstill and is gone once rolling (hard cutoff at launchV m/s,
+      // so it never props a rig up on a long steep climb).
+      const lv = eng.launchV ?? 3.0;
+      curve += eng.launch * Math.max(0, 1 - absFwd / lv);
+    }
+    curve = Math.max(0.04, curve);
+    // Electronic rev limiter makes vmax a real, rig-specific ceiling.
+    const limiter = clamp01((vmaxEff - absFwd) / (vmaxEff * 0.045));
+    // A damaged rig loses drive: mild below 48%, severe as it approaches zero.
+    const damagePower = this.health < 48 ? lerp(0.94, 0.55, clamp01((48 - this.health) / 48)) : 1.0;
+    // Throttle response: heavy rigs build torque slowly (diesel-like), the
+    // buggy and trophy truck snap to attention.
+    const response = eng.response ?? 6;
+    this._driveSmooth += (driveCmd - this._driveSmooth) * (1 - Math.exp(-response * dt));
+    const driveTotal = this._driveSmooth * eng.maxForce * torqueMult * curve * limiter * damagePower;
 
     // Accumulate forces & torques.
     let Fx = 0, Fy = -mass * GRAVITY, Fz = 0;
@@ -254,6 +350,8 @@ export class VehiclePhysics {
     let wheelSlipSum = 0;
     let hazard = null;
     let inWaterWheels = 0;
+    let slopeSum = 0, slopeCnt = 0;
+    let depthSum = 0;
 
     for (let wi = 0; wi < this.wheels.length; wi++) {
       const w = this.wheels[wi];
@@ -298,6 +396,7 @@ export class VehiclePhysics {
       // Wheel centre & contact point.
       const cx = mx - upX * len, cy = my - upY * len, cz = mz - upZ * len;
       field.sample(cx, cz, 0.8, g);
+      slopeSum += g.slope; slopeCnt++;
       const nx = g.nx, ny = g.ny, nz = g.nz;
       const cpx = cx - nx * w.radius, cpy = cy - ny * w.radius, cpz = cz - nz * w.radius;
       w.contactPoint.x = cpx; w.contactPoint.y = cpy; w.contactPoint.z = cpz;
@@ -367,6 +466,7 @@ export class VehiclePhysics {
         }
       }
       w.fluidDepth = fluidDepth;
+      depthSum += fluidDepth;
       w.surfaceGrip = gripScale;
       const mu = tires.grip * gripScale;
 
@@ -400,6 +500,8 @@ export class VehiclePhysics {
       const slipAngle = Math.atan2(vLat, Math.abs(vLong) + 2.0);
       let latLimit = traction * Math.sqrt(Math.max(0.1, 1 - 0.8 * Math.pow(clamp01(Math.abs(longF) / (traction + 1e-6)), 2)));
       if (isHb) latLimit *= tires.handbrakeGrip;
+      // Rear axles can be tuned looser (Raptor / Apex) or planted (6×6 / Scout).
+      if (!w.steer && !isHb) latLimit *= tires.rearGrip ?? 1.0;
       // Stability assist gently reduces rear lateral grip loss (oversteer).
       if (assists.stability && !isHb) latLimit *= 1.02;
       let latF = -clamp(slipAngle * tires.cornerStiff, -1, 1) * latLimit;
@@ -416,16 +518,19 @@ export class VehiclePhysics {
       }
 
       // Fluid drag (linear + quadratic) opposes horizontal contact velocity.
+      // Drag is applied per submerged wheel and does NOT scale with vehicle
+      // mass, so heavy, torquey rigs with big tyres plough through thick mud
+      // while light, fast rigs bog down.
       let dragX = 0, dragZ = 0;
       if (fluidDepth > 0.02 && (fluid.type === 'water' || fluid.type === 'mud')) {
         const dLin = surf.waterDragLinear ?? 0.45;
         const dQuad = surf.waterDragQuad ?? 0.055;
+        const dragScale = surf.waterDragScale ?? 110;
         const hv = Math.hypot(vCx, vCz);
         if (hv > 0.01) {
-          const kd = (this.cornerMass * fluidDepth * (dLin + dQuad * hv)) / this.wheels.length * 4;
-          dragX = -vCx * kd * 0.25;
-          dragZ = -vCz * kd * 0.25;
-          // The factor 0.25 × 4/nWheels above keeps total drag independent of wheel count.
+          const kd = dragScale * fluidDepth * (dLin + dQuad * hv);
+          dragX = -vCx * kd;
+          dragZ = -vCz * kd;
         }
       }
 
@@ -452,6 +557,11 @@ export class VehiclePhysics {
       w.slip = clamp01(Math.abs(slipAngle) * 1.8 + spinSlip * 0.8 + (fluidDepth > 0.08 ? 0.15 : 0));
       wheelSlipSum += w.slip;
     }
+    // Smoothed ground slope under the tyres (drives the tall-gearing bog zone).
+    const avgSlopeNow = slopeCnt ? slopeSum / slopeCnt : 0;
+    this._avgSlope = (this._avgSlope ?? 0) + (avgSlopeNow - (this._avgSlope ?? 0)) * Math.min(1, 14 * dt);
+    const avgDepthNow = depthSum / this.wheels.length;
+    this._avgDepth = (this._avgDepth ?? 0) + (avgDepthNow - (this._avgDepth ?? 0)) * Math.min(1, 10 * dt);
 
     // ── Chassis scrape / rollover contacts ─────────────────────────────────
     let scrape = 0;
@@ -580,8 +690,11 @@ export class VehiclePhysics {
     const ql = Math.hypot(q.x, q.y, q.z, q.w) || 1;
     q.x /= ql; q.y /= ql; q.z /= ql; q.w /= ql;
 
+    // ── Static world collisions & natural boundary backstop ────────────────
+    this._resolveWorldCollisions(env, dt);
+
     // ── Hazard + bounds detection ───────────────────────────────────────────
-    if (!hazard && fluid && fluid.type === 'water' && (py + 0.3) < fluid.level) hazard = 'swamp';
+    if (!hazard && fluid && fluid.type === 'water' && (this.pos.y + 0.3) < fluid.level) hazard = 'swamp';
     this.hazard = hazard;
     const pr = Math.hypot(this.pos.x, this.pos.z);
     this.oob = pr > WORLD_HALF - 7 || Math.abs(this.pos.x) > WORLD_HALF - 7 || Math.abs(this.pos.z) > WORLD_HALF - 7 || this.pos.y < -30;
@@ -621,6 +734,91 @@ export class VehiclePhysics {
     t.handbrake = handbrake; t.lowRange = low;
     t.slip = wheelSlipSum / this.nWheels;
     t.hazard = hazard; t.inWater = inWaterWheels;
+    t.health = this.health; t.wrecked = this.wrecked;
+  }
+
+  // Circle-vs-cylinder collision against trees, rocks and notable landmarks,
+  // plus a soft radial backstop just behind the visible boulder boundary ring.
+  _resolveWorldCollisions(env, dt) {
+    if (this.collisionCooldown > 0) this.collisionCooldown -= dt;
+    if (this.boundaryContact > 0) this.boundaryContact -= dt;
+    const cols = env.colliders;
+    const R = env.boundaryRadius || 0;
+    if ((!cols || cols.length === 0) && !R) return;
+
+    const m = this.rotationMatrix();
+    const pos = this.pos, vel = this.vel, omega = this.omega;
+    let maxImpact = 0, hitType = null, hx = 0, hz = 0;
+    const reach = Math.abs(this.collisionCircles[0].z) + this.circleRadius + 2.2;
+
+    if (cols && cols.length) {
+      for (let ci = 0; ci < cols.length; ci++) {
+        const col = cols[ci];
+        const ddx = col.x - pos.x, ddz = col.z - pos.z;
+        const maxReach = reach + col.r;
+        if (ddx * ddx + ddz * ddz > maxReach * maxReach) continue;
+        // Low boulders can be jumped clean if the underside clears their top.
+        if (pos.y - 0.45 > col.top + 0.35) continue;
+        for (let k = 0; k < this.collisionCircles.length; k++) {
+          const cc = this.collisionCircles[k];
+          const cx = pos.x + m[1] * 0.15 + m[2] * cc.z;
+          const cz = pos.z + m[7] * 0.15 + m[8] * cc.z;
+          let nx = cx - col.x, nz = cz - col.z;
+          let d = Math.hypot(nx, nz);
+          const minD = cc.r + col.r;
+          if (d >= minD) continue;
+          if (d < 1e-4) { nx = 1; nz = 0; d = 1; } else { nx /= d; nz /= d; }
+          const pen = minD - d;
+          // Positional correction: push the chassis out of the obstacle.
+          pos.x += nx * pen * 0.72; pos.z += nz * pen * 0.72;
+          const cpx = cx - nx * cc.r, cpz = cz - nz * cc.r;
+          const rx = cpx - pos.x, ry = -0.25, rz = cpz - pos.z;
+          // Contact velocity v = vel + ω × r (horizontal response + yaw).
+          const vcx = vel.x + omega.y * rz - omega.z * ry;
+          const vcz = vel.z + omega.x * ry - omega.y * rx;
+          const vn = vcx * nx + vcz * nz;
+          if (vn < 0) {
+            const crn = rx * nz - rz * nx; // (r × n)_y
+            const denom = this.invMass + crn * crn * this.invInertia.y * 0.7;
+            const j = -(1 + 0.14) * vn / denom;
+            vel.x += nx * j * this.invMass; vel.z += nz * j * this.invMass;
+            omega.y += crn * j * this.invInertia.y * 0.7;
+            // Tangential friction bleeds speed along the obstacle.
+            const tx = vcx - vn * nx, tz = vcz - vn * nz;
+            const tl = Math.hypot(tx, tz);
+            if (tl > 0.01) {
+              const fr = Math.min(0.3, 0.04 + Math.abs(j) * this.invMass * 0.045);
+              vel.x -= tx * fr; vel.z -= tz * fr;
+            }
+            const imp = -vn;
+            if (imp > maxImpact) { maxImpact = imp; hitType = col.type; hx = cpx; hz = cpz; }
+          }
+        }
+      }
+    }
+
+    // Natural boundary backstop behind the visible boulder ring.
+    if (R) {
+      const pr = Math.hypot(pos.x, pos.z);
+      const limit = R - 0.7;
+      if (pr > limit) {
+        const inv = 1 / (pr || 1);
+        const nx = pos.x * inv, nz = pos.z * inv;
+        const pen = pr - limit;
+        pos.x -= nx * pen; pos.z -= nz * pen;
+        const vOut = vel.x * nx + vel.z * nz;
+        if (vOut > 0) { vel.x -= nx * vOut * 1.1; vel.z -= nz * vOut * 1.1; omega.x *= 0.94; omega.z *= 0.94; }
+        this.boundaryContact = 0.3;
+      }
+    }
+
+    // Register one damage event per collision (cooldown merges multi-circle hits).
+    if (maxImpact > 3.4 && this.collisionCooldown <= 0 && !this.wrecked) {
+      const hardness = hitType === 'tree' ? 0.72 : hitType === 'rock' ? 1.0 : 0.85;
+      const dmg = Math.min(46, (maxImpact - 2.2) * 2.35 * hardness);
+      this.collisionCooldown = 0.24;
+      this.applyDamage(dmg, hitType || 'rock', hx, hz, maxImpact);
+    }
   }
 
   getWheelStates() {

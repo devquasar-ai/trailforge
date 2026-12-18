@@ -98,6 +98,10 @@ export class Session {
 
   registerReset() { this.resets++; }
 
+  // Wreck repairs cost time: add a penalty directly to the running clock.
+  addTimePenalty(seconds) { this.timer += Math.max(0, seconds); this.penalties = (this.penalties || 0) + Math.max(0, seconds); }
+
+
   update(dt, physics) {
     if (this.finished) return;
     const tel = physics.telemetry;
@@ -186,13 +190,19 @@ export class Session {
     if (t <= this.route.silverTime) stars = 2;
     if (t <= this.route.goldTime && allCaches) stars = 3;
     this.stars = stars;
+    const integrity = physics ? Math.round(physics.health) : 100;
+    const pstats = physics?.stats || { wrecks: 0, hits: 0, damageTaken: 0 };
     this.style += Math.max(0, Math.round((this.route.silverTime - t) * 12));
+    // Keeping the rig in one piece pays style points.
+    this.style += Math.round(Math.max(0, integrity) * 1.5);
     const result = {
       mode: this.mode, terrainId: this.def.id, terrainName: this.def.name,
       time: t, stars, silverTime: this.route.silverTime, goldTime: this.route.goldTime,
       caches: this.cachesFound, totalCaches: this.route.caches.length,
       allCaches, style: this.style, topSpeed: this.topSpeed,
       airTotal: this.airTotal, maxAir: this.maxAir, resets: this.resets,
+      integrity, wrecks: pstats.wrecks, hits: pstats.hits, damageTaken: Math.round(pstats.damageTaken),
+      penalty: this.penalties || 0,
       beatsSilver: t <= this.route.silverTime, beatsGold: t <= this.route.goldTime,
     };
     this.cb.onFinish?.(result);

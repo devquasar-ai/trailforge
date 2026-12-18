@@ -10,6 +10,107 @@ const MUSIC_CHORDS = [
   [55.0, 82.41, 110.0, 164.81, 277.18],    // A sus2
 ];
 
+// Per-rig engine voicing. `base + rpm * span + throttle * lift` is the firing
+// frequency (Hz); the four oscillators are multiples of it. Each rig gets its
+// own timbre, drive, filter, lumpiness (LFO tremolo), optional turbo/gear
+// whine, rumble bed and overrun pop chance so you can hear what is coming.
+//   trailscout – smooth, well-mannered petrol inline-six
+//   raptor     – shrill, raspy high-revving buggy with intake whine & pops
+//   bogtitan   – slow, chugging turbo-diesel six with deep sub & rumble
+//   kraken     – loping, thumping crawler motor with gear whine
+//   apex       – deep, burbling V8 with heavy overrun crackle
+export const ENGINE_PROFILES = {
+  trailscout: {
+    base: 34, span: 154, lift: 10, pitchTau: 0.04,
+    osc: [
+      { type: 'sawtooth', mul: 1, gain: 0.46 },
+      { type: 'square', mul: 0.5, gain: 0.16 },
+      { type: 'triangle', mul: 2, gain: 0.42 },
+      { type: 'sine', mul: 0.5, gain: 0.34 },
+    ],
+    drive: 2.0, mix: 0.5,
+    filt: { base: 340, span: 1500, lift: 620, q: 1.0 },
+    vol: 1.0, tire: 1.0,
+    lope: { mul: 0.5, depth: 0.05, max: 34 },
+    whine: null,
+    rumble: { gain: 0.0, cutoff: 80 },
+    pop: 0.0,
+  },
+  raptor: {
+    base: 46, span: 232, lift: 16, pitchTau: 0.024,
+    osc: [
+      { type: 'sawtooth', mul: 1, gain: 0.4 },
+      { type: 'square', mul: 0.5, gain: 0.16 },
+      { type: 'sawtooth', mul: 2.01, gain: 0.22 },
+      { type: 'triangle', mul: 3.0, gain: 0.15 },
+    ],
+    drive: 3.2, mix: 0.42,
+    filt: { base: 560, span: 2700, lift: 950, q: 1.5 },
+    vol: 0.84, tire: 1.12,
+    lope: { mul: 0.5, depth: 0.04, max: 46 },
+    whine: { type: 'sine', base: 880, span: 2700, gain: 0.017, thGain: 0.028 },
+    rumble: { gain: 0.0, cutoff: 80 },
+    pop: 0.55,
+  },
+  bogtitan: {
+    base: 19, span: 86, lift: 6, pitchTau: 0.085,
+    osc: [
+      { type: 'sawtooth', mul: 1, gain: 0.4 },
+      { type: 'square', mul: 0.5, gain: 0.24 },
+      { type: 'triangle', mul: 2, gain: 0.16 },
+      { type: 'sine', mul: 0.5, gain: 0.66 },
+    ],
+    drive: 2.8, mix: 0.5,
+    filt: { base: 170, span: 720, lift: 330, q: 1.2 },
+    vol: 1.16, tire: 0.92,
+    lope: { mul: 0.25, depth: 0.34, max: 24 },
+    whine: { type: 'sine', base: 560, span: 1750, gain: 0.011, thGain: 0.02 },
+    rumble: { gain: 0.13, cutoff: 85 },
+    pop: 0.0,
+  },
+  kraken: {
+    base: 24, span: 118, lift: 8, pitchTau: 0.07,
+    osc: [
+      { type: 'sawtooth', mul: 1, gain: 0.34 },
+      { type: 'square', mul: 0.5, gain: 0.34 },
+      { type: 'triangle', mul: 1.5, gain: 0.22 },
+      { type: 'sine', mul: 0.5, gain: 0.42 },
+    ],
+    drive: 2.6, mix: 0.5,
+    filt: { base: 200, span: 880, lift: 380, q: 1.5 },
+    vol: 1.04, tire: 1.05,
+    lope: { mul: 0.5, depth: 0.42, max: 22 },
+    whine: { type: 'triangle', base: 520, span: 1450, gain: 0.016, thGain: 0.02 },
+    rumble: { gain: 0.07, cutoff: 70 },
+    pop: 0.12,
+  },
+  apex: {
+    base: 30, span: 170, lift: 14, pitchTau: 0.045,
+    osc: [
+      { type: 'sawtooth', mul: 1, gain: 0.46 },
+      { type: 'square', mul: 0.5, gain: 0.34 },
+      { type: 'sawtooth', mul: 0.5, gain: 0.18 },
+      { type: 'triangle', mul: 2, gain: 0.18 },
+    ],
+    drive: 3.0, mix: 0.44,
+    filt: { base: 260, span: 1650, lift: 700, q: 1.25 },
+    vol: 1.1, tire: 1.0,
+    lope: { mul: 0.25, depth: 0.15, max: 32 },
+    whine: null,
+    rumble: { gain: 0.05, cutoff: 80 },
+    pop: 0.6,
+  },
+};
+
+const DRIVE_CURVES = {};
+function driveCurve(drive) {
+  const key = drive.toFixed(2);
+  if (DRIVE_CURVES[key]) return DRIVE_CURVES[key];
+  const curve = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(x * drive) * 0.85; }
+  return (DRIVE_CURVES[key] = curve);
+}
+
 export class AudioEngine {
   constructor(store) {
     this.store = store;
@@ -27,6 +128,10 @@ export class AudioEngine {
     this._slip = 0;
     this._air = false;
     this._gearShift = 0;
+    this.vehicle = 'trailscout';
+    this.profile = ENGINE_PROFILES.trailscout;
+    this._prevTh = 0;
+    this._popCooldown = 0;
   }
 
   ensure() {
@@ -41,6 +146,7 @@ export class AudioEngine {
       this._buildAmbience();
       this._buildMusic();
       this.setBiome(this.biome);
+      this._applyVehicleProfile();
       this.started = true;
       return true;
     } catch (e) {
@@ -92,24 +198,41 @@ export class AudioEngine {
 
   _buildEngine() {
     const ctx = this.ctx;
-    // Tone stack: 3 oscillators → mix → soft clipper → throttle-controlled lowpass.
-    this.engOsc1 = ctx.createOscillator(); this.engOsc1.type = 'sawtooth';
-    this.engOsc2 = ctx.createOscillator(); this.engOsc2.type = 'square';
-    this.engOsc3 = ctx.createOscillator(); this.engOsc3.type = 'triangle';
-    const g1 = ctx.createGain(); g1.gain.value = 0.5;
-    const g2 = ctx.createGain(); g2.gain.value = 0.3;
-    const g3 = ctx.createGain(); g3.gain.value = 0.55;
+    // Tone stack: 4 voice oscillators + rumble → mix → soft clipper → lowpass
+    // → tremolo (lumpiness LFO) → volume. Optional whine joins after the filter.
+    this.engOscs = []; this.engOscGains = [];
     this.engMix = ctx.createGain(); this.engMix.gain.value = 0.5;
-    this.engOsc1.connect(g1).connect(this.engMix);
-    this.engOsc2.connect(g2).connect(this.engMix);
-    this.engOsc3.connect(g3).connect(this.engMix);
-    const shaper = ctx.createWaveShaper();
-    const curve = new Float32Array(1024);
-    for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(x * 2.4) * 0.85; }
-    shaper.curve = curve; shaper.oversample = '2x';
+    for (let i = 0; i < 4; i++) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      const g = ctx.createGain(); g.gain.value = i === 0 ? 0.5 : 0.25;
+      o.connect(g).connect(this.engMix);
+      this.engOscs.push(o); this.engOscGains.push(g);
+    }
+    this.engShaper = ctx.createWaveShaper();
+    this.engShaper.curve = driveCurve(2.0); this.engShaper.oversample = '2x';
     this.engFilter = ctx.createBiquadFilter(); this.engFilter.type = 'lowpass'; this.engFilter.frequency.value = 520; this.engFilter.Q.value = 1.1;
+    this.engTrem = ctx.createGain(); this.engTrem.gain.value = 1;
     this.engGain = ctx.createGain(); this.engGain.gain.value = 0.0;
-    this.engMix.connect(shaper).connect(this.engFilter).connect(this.engGain).connect(this.engineBus);
+    this.engMix.connect(this.engShaper).connect(this.engFilter).connect(this.engTrem).connect(this.engGain).connect(this.engineBus);
+
+    // Lumpiness LFO (diesel chug / crawler lope / V8 burble).
+    this.engLfo = ctx.createOscillator(); this.engLfo.type = 'sine'; this.engLfo.frequency.value = 8;
+    this.engLfoGain = ctx.createGain(); this.engLfoGain.gain.value = 0;
+    this.engLfo.connect(this.engLfoGain).connect(this.engTrem.gain);
+    this.engLfo.start();
+
+    // Low rumble bed (diesel and big-bore engines).
+    const rumbleSrc = this._loopNoise(this.brown);
+    this.engRumbleFilter = ctx.createBiquadFilter(); this.engRumbleFilter.type = 'lowpass'; this.engRumbleFilter.frequency.value = 85; this.engRumbleFilter.Q.value = 0.5;
+    this.engRumbleGain = ctx.createGain(); this.engRumbleGain.gain.value = 0;
+    rumbleSrc.connect(this.engRumbleFilter).connect(this.engRumbleGain).connect(this.engTrem);
+    rumbleSrc.start();
+
+    // Turbo / gear whine (post-filter so it stays bright).
+    this.engWhine = ctx.createOscillator(); this.engWhine.type = 'sine'; this.engWhine.frequency.value = 900;
+    this.engWhineGain = ctx.createGain(); this.engWhineGain.gain.value = 0;
+    this.engWhine.connect(this.engWhineGain).connect(this.engineBus);
+    this.engWhine.start();
 
     // Tyre / gravel / wind noise layers.
     const tireSrc = this._loopNoise(this.white);
@@ -124,8 +247,37 @@ export class AudioEngine {
     windSrc.connect(this.windFilter).connect(this.windGain).connect(this.engineBus);
     windSrc.start();
 
-    this.engOsc1.start(); this.engOsc2.start(); this.engOsc3.start();
-    this.engOsc1.frequency.value = 55; this.engOsc2.frequency.value = 27.5; this.engOsc3.frequency.value = 110;
+    for (const o of this.engOscs) o.start();
+    this.engOscs.forEach((o, i) => { o.frequency.value = 55 / (i === 1 ? 2 : 1); });
+  }
+
+  // Select the engine voicing for a rig id ('trailscout', 'raptor', …).
+  setVehicle(id) {
+    this.vehicle = id;
+    this.profile = ENGINE_PROFILES[id] || ENGINE_PROFILES.trailscout;
+    this._applyVehicleProfile();
+  }
+
+  _applyVehicleProfile() {
+    if (!this.ctx || !this.profile) return;
+    const p = this.profile, now = this.ctx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      this.engOscs[i].type = p.osc[i].type;
+      this.engOscGains[i].gain.setTargetAtTime(p.osc[i].gain, now, 0.02);
+    }
+    this.engMix.gain.setTargetAtTime(p.mix, now, 0.02);
+    this.engShaper.curve = driveCurve(p.drive);
+    this.engFilter.Q.setTargetAtTime(p.filt.q, now, 0.05);
+    this.engFilter.frequency.setTargetAtTime(p.filt.base + 120, now, 0.15);
+    this.engRumbleFilter.frequency.setTargetAtTime(p.rumble.cutoff, now, 0.1);
+    this.engRumbleGain.gain.setTargetAtTime(0, now, 0.08);
+    this.engWhine.type = p.whine ? p.whine.type : 'sine';
+    this.engWhineGain.gain.setTargetAtTime(0, now, 0.08);
+    // Tremolo rest level: gain swings between (1 - 2d) and 1.
+    this.engTrem.gain.setTargetAtTime(1 - p.lope.depth, now, 0.05);
+    this.engLfoGain.gain.setTargetAtTime(p.lope.depth, now, 0.05);
+    this.engLfo.frequency.setTargetAtTime(Math.max(2, (p.base + p.span * 0.2) * p.lope.mul), now, 0.05);
+    this._prevTh = 0;
   }
 
   _buildAmbience() {
@@ -183,6 +335,8 @@ export class AudioEngine {
       dunes: { wind: 0.13, rain: 0.0, rumble: 0.0, cutoff: 700 },
       swamp: { wind: 0.05, rain: 0.055, rumble: 0.0, cutoff: 380 },
       volcano: { wind: 0.045, rain: 0.0, rumble: 0.24, cutoff: 240 },
+      summit: { wind: 0.14, rain: 0.0, rumble: 0.03, cutoff: 680 },
+      slough: { wind: 0.045, rain: 0.045, rumble: 0.04, cutoff: 340 },
     }[this.biome] || { wind: 0.08, rain: 0, rumble: 0, cutoff: 500 };
     this.ambWindGain.gain.setTargetAtTime(cfg.wind, t, 0.8);
     this.ambWindFilter.frequency.setTargetAtTime(cfg.cutoff, t, 0.8);
@@ -219,16 +373,34 @@ export class AudioEngine {
     this._throttle += ((this.driving ? throttle : 0) - this._throttle) * (1 - Math.exp(-7 * dt));
     this._speed += ((this.driving ? speed : 0) - this._speed) * (1 - Math.exp(-6 * dt));
     const r = this._rpm, th = this._throttle;
-    // Engine tone: firing frequency jumps smoothly with simulated revs.
-    const base = 34 + r * 155 + th * 12;
-    this.engOsc1.frequency.setTargetAtTime(base, now, 0.035);
-    this.engOsc2.frequency.setTargetAtTime(base * 0.5, now, 0.035);
-    this.engOsc3.frequency.setTargetAtTime(base * 2.005, now, 0.035);
-    this.engFilter.frequency.setTargetAtTime(300 + r * 1500 + th * 650, now, 0.05);
-    const engVol = this.driving ? (0.11 + th * 0.2 + r * 0.1 + Math.min(0.1, speed / 420)) : 0;
+    const p = this.profile || ENGINE_PROFILES.trailscout;
+    // Engine tone: firing frequency jumps smoothly with simulated revs; the
+    // voicing (oscillators, drive, filter, LFO, whine, rumble) comes from the rig profile.
+    const base = p.base + r * p.span + th * p.lift;
+    const tau = p.pitchTau ?? 0.035;
+    for (let i = 0; i < 4; i++) this.engOscs[i].frequency.setTargetAtTime(base * p.osc[i].mul, now, tau);
+    this.engFilter.frequency.setTargetAtTime(p.filt.base + r * p.filt.span + th * p.filt.lift, now, 0.05);
+    this.engLfo.frequency.setTargetAtTime(Math.max(2, Math.min(p.lope.max, base * p.lope.mul)), now, 0.05);
+    const engVol = this.driving ? (0.11 + th * 0.2 + r * 0.1 + Math.min(0.1, speed / 420)) * p.vol : 0;
     this.engGain.gain.setTargetAtTime(airborne ? engVol * (0.7 + th * 0.5) : engVol, now, 0.05);
+    const rumble = this.driving && p.rumble.gain > 0 ? p.rumble.gain * (0.35 + th * 0.65) * (0.55 + r * 0.45) : 0;
+    this.engRumbleGain.gain.setTargetAtTime(airborne ? rumble * 0.6 : rumble, now, 0.07);
+    const whine = this.driving && p.whine ? (p.whine.gain + th * p.whine.thGain) * (0.35 + r * 0.65) : 0;
+    if (p.whine) this.engWhine.frequency.setTargetAtTime(p.whine.base + r * p.whine.span + th * 140, now, 0.06);
+    this.engWhineGain.gain.setTargetAtTime(whine, now, 0.08);
+    // Overrun pops / crackle on throttle lift at high revs (buggy & V8).
+    this._popCooldown -= dt;
+    if (this.driving && p.pop > 0 && this._popCooldown <= 0 && !airborne) {
+      const liftPop = this._prevTh > 0.45 && th < 0.25 && r > 0.45;
+      const burble = r > 0.68 && th < 0.16;
+      if ((liftPop && Math.random() < p.pop) || (burble && Math.random() < p.pop * dt * 5.5)) {
+        this._exhaustPop(r);
+        this._popCooldown = 0.09 + Math.random() * 0.16;
+      }
+    }
+    this._prevTh = th;
     // Tyre noise rises with speed + slip; goes quiet in flight.
-    const tire = this.driving ? clamp01(speed / 34) * (0.11 + slip * 0.5 + th * 0.06) * (airborne ? 0.15 : 1) : 0;
+    const tire = this.driving ? clamp01(speed / 34) * (0.11 + slip * 0.5 + th * 0.06) * (airborne ? 0.15 : 1) * (p.tire ?? 1) : 0;
     this.tireGain.gain.setTargetAtTime(tire, now, 0.06);
     this.tireFilter.frequency.setTargetAtTime(420 + speed * 18 + slip * 500, now, 0.08);
     const wind = this.driving ? Math.pow(clamp01(speed / 48), 1.6) * 0.22 : 0;
@@ -245,6 +417,26 @@ export class AudioEngine {
     }
     const musicTarget = this.driving ? 0.16 : 0.22;
     this.musicGain.gain.setTargetAtTime(musicTarget, now, 1.0);
+  }
+
+  // Short exhaust "pop" / crackle on overrun, routed through the engine bus.
+  _exhaustPop(rpm = 0.6) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = this.brown;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 190 + rpm * 260 + Math.random() * 120; f.Q.value = 1.1;
+    const g = ctx.createGain();
+    const dur = 0.055 + Math.random() * 0.05;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.32 + rpm * 0.22, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.engineBus);
+    src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.03);
+    // Low thump under the crackle.
+    const o = ctx.createOscillator(); o.type = 'sine';
+    const og = ctx.createGain();
+    o.frequency.setValueAtTime(120 + rpm * 60, t); o.frequency.exponentialRampToValueAtTime(52, t + 0.07);
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.16, t + 0.008); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(og).connect(this.engineBus); o.start(t); o.stop(t + 0.11);
   }
 
   _scheduleAmbience() {
@@ -265,7 +457,32 @@ export class AudioEngine {
       else if (rnd < 0.85) this._crackle();
       return 1.6 + Math.random() * 3.2;
     }
+    if (b === 'summit') {
+      // Thin mountain air: sparse distant bird calls, mostly wind.
+      if (rnd < 0.35) this._bird(0.1, 0.045, 2500 + Math.random() * 900);
+      return 3.2 + Math.random() * 5.0;
+    }
+    if (b === 'slough') {
+      // Mud pit: frogs, drips and thick glooping bubbles.
+      if (rnd < 0.55) this._frog(1 + Math.floor(Math.random() * 2));
+      if (rnd > 0.45 && rnd < 0.8) this._drip();
+      if (rnd > 0.72) this._bubble();
+      return 1.3 + Math.random() * 2.6;
+    }
     return 4;
+  }
+
+  _bubble() {
+    const ctx = this.ctx, t = ctx.currentTime + 0.02;
+    const count = 1 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < count; i++) {
+      const o = ctx.createOscillator(); o.type = 'sine'; const g = ctx.createGain();
+      const f = 150 + Math.random() * 130;
+      const t0 = t + i * 0.16;
+      o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * 2.1, t0 + 0.11);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.075, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+      o.connect(g).connect(this.ambienceBus); o.start(t0); o.stop(t0 + 0.18);
+    }
   }
 
   _bird(delay = 0, vol = 0.08, baseFreq = 1900 + Math.random() * 1300) {

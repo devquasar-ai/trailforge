@@ -12,6 +12,8 @@ import { clamp01, lerp, smoothstep, lin, mulberry32 } from '../core/util.js';
 export const WORLD_HALF = 170;
 export const WORLD_SIZE = WORLD_HALF * 2;
 export const PLAY_RADIUS = 112;
+// Natural boulder-ring guard around the playable bowl (routes/caches stay inside ≈106 m).
+export const BOUNDARY_RADIUS = 116;
 
 function rim(x, z, c, r0, r1, amp, ridgeAmp, roughAmp, phase = 0) {
   const r = Math.hypot(x, z);
@@ -326,7 +328,7 @@ const MIREFEN = {
     shallow: '#7a6a43', deep: '#1a1c11', foam: '#b9ad80', sunTint: '#d8dcc4',
     opacity: 0.94, waveScale: 0.45, flowSpeed: 0.07, reflectivity: 0.34, roughness: 0.28,
   },
-  surface: { grip: 0.95, drag: 0.006, waterGrip: 0.72, waterDrag: 0.09 },
+  surface: { grip: 0.95, drag: 0.006, waterGrip: 0.72, waterDragLinear: 0.45, waterDragQuad: 0.055 },
   sky: {
     zenith: '#566763', mid: '#97a69d', horizon: '#d6dac9',
     sunDir: [0.28, 0.52, -0.58], sunColor: '#eef0dd', sunIntensity: 2.7,
@@ -418,7 +420,175 @@ const CINDER = {
   soundscape: 'volcano',
 };
 
-export const TERRAINS = [PINE, CANYON, DUNE, MIREFEN, CINDER];
+// ─────────────────────────────────────────────────────────────────────────────
+// 6. TITAN'S STAIR — granite escarpment: steep risers & short benches
+//    The slow trucks' home turf: long, hard climbs reward low range and torque.
+// ─────────────────────────────────────────────────────────────────────────────
+const stairPal = pal({
+  granite: '#8b8e90', graniteDark: '#585e66', warm: '#a08e7a', scree: '#74787e',
+  grass: '#5a6e43', grassDry: '#838753', lichen: '#96965a', snow: '#eef2f6', trail: '#9c9489',
+});
+
+const STAIR = {
+  id: 'stair', name: "Titan's Stair", region: 'Granite Escarpment', number: '06',
+  difficulty: 'Hard', level: 3, icon: 'stair', accent: '#dcc27c',
+  description: 'A giant staircase cut into bare granite. Long, punishing risers of 30°+ sap momentum from fast rigs — drop into low range and let torque do the climbing.',
+  conditions: ['Granite risers · 30°+', 'Thin cold air · 2°C', 'Low range essential'],
+  defaultSeed: 3319, terrain: { detail: 'granite' },
+  trailWidth: 2.6, trailColor: stairPal.trail,
+  height(x, z, c) {
+    const roll = c.fbm(x * 0.013 + 2.4, z * 0.013 - 5.1, 3);
+    const rid = c.ridged(x * 0.011 + 8.3, z * 0.011 + 1.7, 3);
+    const bumps = c.fbm(x * 0.05 - 1.2, z * 0.05 + 4.4, 2);
+    const warp = c.fbm(x * 0.022 - 3.0, z * 0.022 + 6.0, 2) * 0.12; // gentle bend, in periods
+    const ang = 0.58, ca = Math.cos(ang), sa = Math.sin(ang);
+    const u = x * ca + z * sa, v = -x * sa + z * ca;
+    // Up-and-down granite staircase: broad benches split by steep risers
+    // (rise fraction of each period), three steps up then three steps down.
+    const period = 44, steps = 3, rise = 0.72;
+    const ph = u / period + warp + 0.35;
+    const cyc = 2 * steps;
+    const q = ph - Math.floor(ph / cyc) * cyc; // 0..cyc: climbing half, then descending half
+    const i = Math.min(cyc - 1, Math.floor(q));
+    const f = q - i;
+    const ramp = clamp01((f - (1 - rise)) / rise);
+    const stair = q < steps ? i + ramp : cyc - i - ramp;
+    const stepH = 20.4 * (0.94 + 0.08 * Math.sin(v * 0.032 + 0.7) * Math.sin(v * 0.015 + 2.0));
+    let h = 8.4 + roll * 2.0 + (rid - 0.5) * 2.4 + stair * stepH + bumps * 0.5;
+    h += rim(x, z, c, 116, 168, 30, 22, 4, 2.1);
+    return h;
+  },
+  col(h, slope, x, z, c, out) {
+    const P = stairPal;
+    const n = c.fbm(x * 0.035 + 2.4, z * 0.035 - 3.1, 3) * 0.5 + 0.5;
+    const nf = c.n2.noise(x * 0.21, z * 0.21) * 0.5 + 0.5;
+    set(out, P.granite);
+    mixTo(out, P.warm, smoothstep(0.4, 0.85, n) * 0.6);
+    // Steep risers are darker, weathered rock.
+    mixTo(out, P.graniteDark, smoothstep(0.42, 0.9, slope + (nf - 0.5) * 0.1) * 0.7);
+    // Alpine turf clings to the gentle benches.
+    const ledge = (1 - smoothstep(0.16, 0.38, slope + (nf - 0.5) * 0.06)) * smoothstep(0.3, 0.72, n);
+    mixTo(out, P.grass, ledge * 0.62);
+    mixTo(out, P.grassDry, ledge * smoothstep(0.55, 0.9, nf) * 0.35);
+    mixTo(out, P.lichen, smoothstep(0.62, 0.92, nf) * 0.28);
+    // Scree streaks across mid slopes.
+    const band = smoothstep(0.55, 0.9, Math.sin(h * 0.7 + n * 5.0 + x * 0.02 + z * 0.015) * 0.5 + 0.5);
+    mixTo(out, P.scree, band * smoothstep(0.28, 0.7, slope) * 0.42);
+    // Snow caps the highest benches.
+    const snowT = smoothstep(24.5, 30.0, h + (n - 0.5) * 4.0) * (1 - smoothstep(0.35, 0.78, slope));
+    mixTo(out, P.snow, snowT * 0.9);
+    const v = 0.9 + nf * 0.17;
+    out[0] *= v; out[1] *= v; out[2] *= v;
+    return out;
+  },
+  fluid: null,
+  surface: { grip: 1.0, drag: 0.0 },
+  sky: {
+    zenith: '#1f4f8f', mid: '#7fb0dd', horizon: '#e8eef2',
+    sunDir: [0.55, 0.55, -0.30], sunColor: '#fff0d0', sunIntensity: 5.4,
+    hemiSky: '#cfe2ff', hemiGround: '#5c6266', hemiIntensity: 1.9,
+    exposure: 1.12, fogColor: '#cfdbe6', fogDensity: 0.0026,
+    clouds: { cover: 0.25, sharpness: 0.6, speed: 0.009, scale: 1.05, light: '#fff6ea', shadow: '#8a9db8' },
+    stars: 0, envIntensity: 0.9, headlights: 0.3,
+  },
+  decor: {
+    trees: { kind: 'pine', count: 130, minH: 6, maxH: 70, minSlope: 0, maxSlope: 0.5, scale: [0.6, 1.25], colors: ['#274630', '#34583a', '#3f6642', '#4a7046'] },
+    rocks: { kind: 'rock', count: 170, minSlope: 0.05, maxSlope: 0.9, scale: [0.45, 2.2], colors: ['#8b8e90', '#767a7e', '#9a9c9c', '#656a70'] },
+    ground: { kind: 'tuft', count: 1900, maxSlope: 0.32, scale: [0.5, 1.1], colors: ['#5d7838', '#738d44', '#89964c', '#6c7d46'] },
+    landmarks: ['cairn'],
+  },
+  route: {
+    startAngle: 2.75, baseRadius: 82, wobble: 6, cpCount: 7, minClear: 0.4,
+    hardSlope: 0.96, softSlope: 0.86, preferSteep: 0.5, steepBonus: 70,
+    avgSilver: 10.0, avgGold: 13.0, extraTime: 8,
+  },
+  weather: 'motes', dust: { color: '#b9b5aa', alpha: 0.3, size: 1.0, tracks: '#4d4943' },
+  soundscape: 'summit',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. BLACKWATER SLOUGH — flooded mud pit: broad pools of black gumbo
+//    Momentum dies in the mud; torque, tyre size and low range rule here.
+// ─────────────────────────────────────────────────────────────────────────────
+const sloughPal = pal({
+  peat: '#3a3226', mud: '#4a3d2c', wet: '#221e16', ochre: '#8b7444', olive: '#666b3a',
+  reed: '#a39a5e', silt: '#6e6046', forest: '#2f3a28', rock: '#55584f', trail: '#4f4130',
+});
+
+const SLOUGH = {
+  id: 'slough', name: 'Blackwater Slough', region: 'Sunken Bottoms', number: '07',
+  difficulty: 'Expert', level: 4, icon: 'slough', accent: '#d8a94e',
+  description: 'A drowned mud pit of black gumbo and coffee-dark pools. Fast rigs bog down and spin; heavy trucks wade through on torque and big tyres. Keep the revs up.',
+  conditions: ['Deep black mud', 'Overcast dusk · 14°C', 'Wading · low range advised'],
+  defaultSeed: 7412, terrain: { detail: 'bog' },
+  trailWidth: 2.8, trailColor: sloughPal.trail,
+  height(x, z, c) {
+    const roll = c.fbm(x * 0.016 + 4.6, z * 0.016 - 3.2, 4);
+    const bumps = c.fbm(x * 0.055 - 2.4, z * 0.055 + 5.6, 3);
+    let h = 6.0 + roll * 1.25 + bumps * 0.3;
+    // Broad mud pools scooped to a fairly even ~1 m depth (level 3.9 → floor ≈ 3.0).
+    const pn = c.fbm(x * 0.019 - 6.2, z * 0.019 + 4.8, 3) * 0.5 + 0.5 + 0.07 * Math.sin(x * 0.05 - z * 0.043 + 0.8);
+    const pool = smoothstep(0.36, 0.52, pn);
+    const bottom = 3.12 + bumps * 0.1 + roll * 0.04;
+    h = lerp(h, bottom, pool);
+    // Low levees along the pool margins.
+    h += (1 - smoothstep(0.16, 0.38, pn)) * 0.9;
+    // Central hummock for the elder cypress grove.
+    const mound = 1 - smoothstep(5, 24, Math.hypot(x - 1, z + 3));
+    h = lerp(h, 6.1 + bumps * 0.25, mound * 0.92);
+    h += rim(x, z, c, 116, 168, 21, 12, 4, 3.3);
+    return h;
+  },
+  col(h, slope, x, z, c, out) {
+    const P = sloughPal;
+    const n = c.fbm(x * 0.045 + 2.0, z * 0.045 - 5.0, 3) * 0.5 + 0.5;
+    const nf = c.n2.noise(x * 0.17, z * 0.17) * 0.5 + 0.5;
+    set(out, P.olive);
+    mixTo(out, P.ochre, smoothstep(0.45, 0.85, n) * 0.55);
+    const reed = smoothstep(0.58, 0.88, nf);
+    mixTo(out, P.reed, reed * 0.6);
+    // Wet, black gumbo at and below the mud line.
+    const wet = 1 - smoothstep(3.95, 5.05, h + (n - 0.5) * 0.6);
+    mixTo(out, P.wet, wet * 0.93);
+    const mud = smoothstep(4.9, 6.0, h + (n - 0.5) * 0.8) * (1 - smoothstep(6.8, 8.6, h));
+    mixTo(out, P.mud, mud * 0.5);
+    mixTo(out, P.silt, smoothstep(0.32, 0.8, slope) * 0.55);
+    const high = smoothstep(14, 24, h);
+    mixTo(out, P.forest, high * 0.55);
+    mixTo(out, P.rock, smoothstep(22, 36, h) * 0.5 + smoothstep(0.62, 1.0, slope) * 0.35);
+    const v = 0.87 + nf * 0.2;
+    out[0] *= v; out[1] *= v; out[2] *= v;
+    return out;
+  },
+  fluid: {
+    type: 'mud', level: 3.9,
+    shallow: '#6c5b37', deep: '#13130c', foam: '#a3956c', sunTint: '#e2c9a0',
+    opacity: 0.96, waveScale: 0.36, flowSpeed: 0.05, reflectivity: 0.26, roughness: 0.3,
+  },
+  surface: { grip: 0.93, drag: 0.01, waterGrip: 0.7, waterDragLinear: 1.0, waterDragQuad: 0.07, waterDragScale: 560 },
+  sky: {
+    zenith: '#343652', mid: '#7c6660', horizon: '#e2a05e',
+    sunDir: [-0.45, 0.22, 0.42], sunColor: '#ffc98a', sunIntensity: 3.0,
+    hemiSky: '#bba9a8', hemiGround: '#3c3a2e', hemiIntensity: 1.95,
+    exposure: 1.18, fogColor: '#8d7d76', fogDensity: 0.0046,
+    clouds: { cover: 0.82, sharpness: 0.42, speed: 0.006, scale: 1.1, light: '#e9b98d', shadow: '#3d3848' },
+    stars: 0.15, envIntensity: 0.65, headlights: 1.15,
+  },
+  decor: {
+    trees: { kind: 'cypress', count: 210, minH: 3.65, maxH: 20, minSlope: 0, maxSlope: 0.45, scale: [0.7, 1.5], colors: ['#2c3d28', '#38492f', '#434f33', '#2f4229'] },
+    rocks: { kind: 'mossrock', count: 85, minSlope: 0.03, maxSlope: 0.65, scale: [0.35, 1.3], colors: ['#53584d', '#484d45', '#5c6152'] },
+    ground: { kind: 'reed', count: 6200, maxSlope: 0.3, scale: [0.6, 1.4], colors: ['#8f8a50', '#a69b5c', '#747a44', '#7d7b48'] },
+    landmarks: ['stumps'],
+  },
+  route: {
+    startAngle: 0.9, baseRadius: 83, wobble: 7, cpCount: 7, minClear: 0.35, wade: 0.95, wadeBonus: 90,
+    avgSilver: 6.3, avgGold: 7.7, extraTime: 8,
+  },
+  weather: 'rain', dust: { color: '#8d846d', alpha: 0.34, size: 1.1, tracks: '#14110b' },
+  soundscape: 'slough',
+};
+
+export const TERRAINS = [PINE, CANYON, DUNE, MIREFEN, CINDER, STAIR, SLOUGH];
 export const TERRAIN_BY_ID = Object.fromEntries(TERRAINS.map((t) => [t.id, t]));
 
 // Deterministic seed from a terrain's default seed + variant number.

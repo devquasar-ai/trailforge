@@ -26,7 +26,7 @@ await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__trailforgeReady === true, null, { timeout: 60000 });
 await waitIdle();
 await shot('camp-pine', 1500);
-const terrains = ['canyon', 'dune', 'mire', 'cinder'];
+const terrains = ['canyon', 'dune', 'mire', 'cinder', 'stair', 'slough'];
 for (const id of terrains) {
   await page.click(`.terrain-tile[data-terrain="${id}"]`);
   await page.waitForTimeout(280); await waitIdle();
@@ -34,7 +34,7 @@ for (const id of terrains) {
 }
 
 // Unlock everything for the garage + action gallery.
-await page.evaluate(() => { const st = window.__trailforge.store; for (const id of ['pine', 'canyon', 'dune', 'mire', 'cinder']) st.recordRun(id, { stars: 3, time: 44, caches: 3 }); window.__trailforge.game.ui.syncMenu(); });
+await page.evaluate(() => { const st = window.__trailforge.store; for (const id of ['pine', 'canyon', 'dune', 'mire', 'cinder', 'stair', 'slough']) st.recordRun(id, { stars: 3, time: 44, caches: 3 }); window.__trailforge.game.ui.syncMenu(); });
 await page.evaluate(async () => { const g = window.__trailforge.game; await g.setTerrain('pine', { silent: true }); });
 await waitIdle();
 for (const vid of ['trailscout', 'raptor', 'bogtitan', 'kraken', 'apex']) {
@@ -44,13 +44,14 @@ for (const vid of ['trailscout', 'raptor', 'bogtitan', 'kraken', 'apex']) {
   await page.waitForTimeout(300);
 }
 
-const combos = [['pine', 'trailscout'], ['canyon', 'apex'], ['dune', 'raptor'], ['mire', 'bogtitan'], ['cinder', 'kraken']];
+const combos = [['pine', 'trailscout'], ['canyon', 'apex'], ['dune', 'raptor'], ['mire', 'bogtitan'], ['cinder', 'kraken'], ['stair', 'bogtitan'], ['slough', 'kraken']];
 for (const [tid, vid] of combos) {
   await page.evaluate(async ([t, v]) => { const g = window.__trailforge.game; if (g.state !== 'menu') g.quitToCamp(); await g.setTerrain(t, { silent: true }); await g.setVehicle(v); g.ui.mode = 'expedition'; await g.startRun('expedition'); }, [tid, vid]);
   await page.waitForTimeout(450);
   await page.keyboard.down('KeyW');
   await page.waitForTimeout(tid === 'cinder' ? 2900 : 2200);
   if (tid === 'dune' || tid === 'mire') { await page.keyboard.down('KeyD'); await page.waitForTimeout(450); await page.keyboard.up('KeyD'); }
+  if (tid === 'stair' || tid === 'slough') { await page.keyboard.down('ShiftLeft'); await page.waitForTimeout(900); await page.keyboard.up('ShiftLeft'); }
   await page.keyboard.up('KeyW');
   await page.waitForTimeout(120);
   await shot(`action-${tid}`, 50);

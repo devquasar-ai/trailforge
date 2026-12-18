@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, randRange, pick, clamp, lerp } from '../core/util.js';
-import { seedFor, WORLD_HALF, PLAY_RADIUS } from '../game/terrains.js';
+import { seedFor, WORLD_HALF, PLAY_RADIUS, BOUNDARY_RADIUS } from '../game/terrains.js';
 import { Noise2D } from '../core/noise.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -285,7 +285,7 @@ function nearRoutePoint(route, x, z, radius) {
   return false;
 }
 
-export function createDecor(field, route, def, density = 1, seedOverride = null) {
+export function createDecor(field, route, def, density = 1, seedOverride = null, colliders = []) {
   const geos = buildGeos();
   const seed = seedOverride ?? seedFor(def, 0);
   const rng = mulberry32((seed ^ 0xd3c0a7) >>> 0);
@@ -300,6 +300,13 @@ export function createDecor(field, route, def, density = 1, seedOverride = null)
 
   // ── Trees ────────────────────────────────────────────────────────────────
   const tcfg = dec.trees;
+  const trunkByKind = { pine: 0.28, cypress: 0.5, cactus: 0.34, drybush: 0.58, charred: 0.38 };
+  const heightByKind = { pine: 8.6, cypress: 6.8, cactus: 3.6, drybush: 2.9, charred: 4.2 };
+  const trunkR = trunkByKind[tcfg.kind] ?? 0.3, trunkH = heightByKind[tcfg.kind] ?? 5;
+  const treeColliderMax = trunkR * tcfg.scale[1] * 1.12;
+  // +1.8 m compensates for the trail being sampled every second route point,
+  // so colliders still keep a real gap from the driving line between samples.
+  const treeTrailClear = Math.max(4.4, treeColliderMax + 2.5) + 1.8;
   const treeItems = [];
   const treeTarget = Math.round(tcfg.count * density);
   for (let attempt = 0; attempt < treeTarget * 14 && treeItems.length < treeTarget; attempt++) {
@@ -308,8 +315,8 @@ export function createDecor(field, route, def, density = 1, seedOverride = null)
     if (s.slope > tcfg.maxSlope || s.h < tcfg.minH || s.h > tcfg.maxH) continue;
     if (fluid && s.h < fluid.level + (fluid.type === 'lava' ? 1.6 : 0.12) && tcfg.kind !== 'cypress') continue;
     if (tcfg.kind === 'cypress' && fluid && s.h < fluid.level - 0.1) continue;
-    if (trailDist(trail, x, z, 12) < 4.4) continue;
-    if (nearRoutePoint(route, x, z, 7)) continue;
+    if (trailDist(trail, x, z, 14) < treeTrailClear) continue;
+    if (nearRoutePoint(route, x, z, Math.max(7, treeColliderMax + 3.8))) continue;
     // Avoid clumping: soft cap per coarse cell.
     const col = pick(rng, tcfg.colors);
     const scale = randRange(rng, tcfg.scale[0], tcfg.scale[1]);
@@ -320,6 +327,13 @@ export function createDecor(field, route, def, density = 1, seedOverride = null)
     });
   }
   stats.trees = treeItems.length;
+  // Solid trunks for physics: radius & height follow each tree kind's geometry.
+  for (const it of treeItems) {
+    colliders.push({
+      x: it.x, z: it.z, r: Math.max(0.24, trunkR * (it.sx + it.sz) * 0.5),
+      top: it.y + trunkH * it.sy, type: 'tree', kind: tcfg.kind,
+    });
+  }
   const foliageMat = (vcol = true) => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, flatShading: true, vertexColors: vcol });
   if (treeItems.length) {
     let made = [];
@@ -342,6 +356,10 @@ export function createDecor(field, route, def, density = 1, seedOverride = null)
 
   // ── Rocks ────────────────────────────────────────────────────────────────
   const rcfg = dec.rocks;
+  const rockFactor = rcfg.kind === 'basalt' ? 0.95 : rcfg.kind === 'sandstone' ? 0.82 : 0.8;
+  const rockHeight = rcfg.kind === 'basalt' ? 2.6 : rcfg.kind === 'sandstone' ? 1.55 : 1.6;
+  const rockColliderMax = rockFactor * rcfg.scale[1] * 1.2;
+  const rockTrailClear = Math.max(3.4, rockColliderMax + 2.5) + 1.8;
   const rockItems = [];
   const rockTarget = Math.round(rcfg.count * Math.min(1.35, 0.55 + density * 0.45));
   for (let attempt = 0; attempt < rockTarget * 18 && rockItems.length < rockTarget; attempt++) {
@@ -350,8 +368,8 @@ export function createDecor(field, route, def, density = 1, seedOverride = null)
     if (s.slope < rcfg.minSlope || s.slope > rcfg.maxSlope) continue;
     if (Math.hypot(x, z) < 22 && rcfg.kind !== 'basalt') continue;
     if (fluid && s.h < fluid.level - 0.15) continue;
-    if (trailDist(trail, x, z, 12) < 3.4) continue;
-    if (nearRoutePoint(route, x, z, 6)) continue;
+    if (trailDist(trail, x, z, 18) < rockTrailClear) continue;
+    if (nearRoutePoint(route, x, z, Math.max(6.5, rockColliderMax + 4.4))) continue;
     const scale = randRange(rng, rcfg.scale[0], rcfg.scale[1]);
     rockItems.push({
       x, y: s.h + scale * 0.05, z, yaw: rng() * Math.PI * 2,
@@ -361,6 +379,12 @@ export function createDecor(field, route, def, density = 1, seedOverride = null)
     });
   }
   stats.rocks = rockItems.length;
+  // Sizeable boulders block the rig; small pebbles stay decorative.
+  for (const it of rockItems) {
+    const r = rockFactor * Math.max(it.sx, it.sz);
+    if (r < 0.58) continue;
+    colliders.push({ x: it.x, z: it.z, r, top: it.y + rockHeight * it.sy + 0.4, type: 'rock', kind: rcfg.kind });
+  }
   if (rockItems.length) {
     const rockGeo = rcfg.kind === 'basalt' ? geos.basalt : rcfg.kind === 'sandstone' ? geos.sandstone : rcfg.kind === 'mossrock' ? geos.mossrock : geos.rock;
     const m = makeInstanced(rockGeo, stoneMaterial(0.94), rockItems, true);
@@ -424,7 +448,7 @@ function findLandmarkSpot(field, x, z, maxR = 26, maxSlope = 0.24, needH = null)
   return candidates[0];
 }
 
-export function createLandmarks(field, def, route, seed) {
+export function createLandmarks(field, def, route, seed, colliders = []) {
   const geos = buildGeos();
   const group = new THREE.Group();
   group.name = 'landmarks';
@@ -460,6 +484,7 @@ export function createLandmarks(field, def, route, seed) {
       m.scale.set(4.2, 4.8, 4.2); m.rotation.y = side * 0.8;
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
+      colliders.push({ x: wx, z: wz, r: 2.9, top: field.heightAt(wx, wz) + 6.4, type: 'rock', kind: 'arch' });
     }
   } else if (kind === 'cairn') {
     const spot = findLandmarkSpot(field, 8, 4, 22, 0.25);
@@ -474,6 +499,7 @@ export function createLandmarks(field, def, route, seed) {
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
     });
+    colliders.push({ x: spot.x, z: spot.z, r: 2.9, top: spot.h + 4.8, type: 'rock', kind: 'cairn' });
   } else if (kind === 'stumps') {
     // Elder cypress grove rising out of a shallow pool near the centre.
     const mat = new THREE.MeshStandardMaterial({ color: '#4b3f31', roughness: 1.0, flatShading: true });
@@ -485,6 +511,7 @@ export function createLandmarks(field, def, route, seed) {
       t.position.set(sx, h - 0.3, sz); t.scale.setScalar(sc * 1.15); t.rotation.y = yaw; t.castShadow = true; t.receiveShadow = true; group.add(t);
       const f = new THREE.Mesh(geos.cypress.foliage, folMat);
       f.position.copy(t.position); f.scale.setScalar(sc * 1.15); f.rotation.y = yaw; f.castShadow = true; group.add(f);
+      colliders.push({ x: sx, z: sz, r: 0.62 * sc * 1.15, top: h + 6.4 * sc * 1.15, type: 'tree', kind: 'cypress' });
     }
   } else if (kind === 'columns') {
     // Broken basalt crown along the lava shore.
@@ -498,6 +525,8 @@ export function createLandmarks(field, def, route, seed) {
       const z = lz0 + ex * Math.sin(rot) + ez * Math.cos(rot);
       const h = field.heightAt(x, z);
       if (fluid && (h < fluid.level + 0.15 || Math.hypot(x, z) > 110)) continue;
+      // Keep the landmark crown off the trail and away from supply caches.
+      if (trailDist(route.trail, x, z, 12) < 4.6 || route.caches.some((c) => Math.hypot(c.x - x, c.z - z) < 6.2)) continue;
       const tall = 2.6 + 3.8 * Math.abs(Math.sin(i * 1.7 + 0.4)) + (i % 3 === 0 ? 1.5 : 0);
       const geo = new THREE.CylinderGeometry(0.72, 0.86, tall, 6, 1);
       const m = new THREE.Mesh(geo, mat.clone());
@@ -506,9 +535,57 @@ export function createLandmarks(field, def, route, seed) {
       m.rotation.set((hash3(i, 1, 2) - 0.5) * 0.14, i * 0.8, (hash3(i, 3, 2) - 0.5) * 0.14);
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
+      colliders.push({ x, z, r: 0.92, top: h + tall, type: 'rock', kind: 'column' });
     }
   }
   return group;
+}
+
+// Natural arena boundary: a ring of large biome-coloured boulders at the foot
+// of the mountain rim. It reads as a rockfall line from inside the bowl and is
+// backed by a physics backstop so the rig can never leave the playable map.
+export function createBoundary(field, def, seed, colliders = []) {
+  const geos = buildGeos();
+  const rng = mulberry32((seed ^ 0xb0a7da2) >>> 0);
+  const cfgByBiome = {
+    pine: { geo: geos.rock, factor: 0.82, top: 1.5 },
+    canyon: { geo: geos.sandstone, factor: 0.84, top: 1.45 },
+    dune: { geo: geos.sandstone, factor: 0.84, top: 1.45 },
+    mire: { geo: geos.mossrock, factor: 0.82, top: 1.4 },
+    cinder: { geo: geos.basalt, factor: 0.95, top: 2.4 },
+    stair: { geo: geos.rock, factor: 0.86, top: 1.6 },
+    slough: { geo: geos.mossrock, factor: 0.82, top: 1.35 },
+  };
+  const cfg = cfgByBiome[def.id] || cfgByBiome.pine;
+  const colors = def.decor.rocks.colors;
+  const items = [];
+  const TAU2 = Math.PI * 2;
+  const addBoulder = (a, rad, sc, topFactor, yFactor = 1) => {
+    const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+    const h = field.heightAt(x, z);
+    const sx = sc * randRange(rng, 0.95, 1.16), sy = sc * randRange(rng, 0.95, 1.3) * yFactor, sz = sc * randRange(rng, 0.92, 1.12);
+    items.push({
+      x, y: h + sc * 0.12, z, yaw: rng() * TAU2, rx: randRange(rng, -0.1, 0.1), rz: randRange(rng, -0.1, 0.1),
+      sx, sy, sz, color: pick(rng, colors), bright: randRange(rng, 0.88, 1.08),
+    });
+    colliders.push({ x, z, r: cfg.factor * Math.max(sx, sz), top: h + cfg.top * sy * 0.72 + 0.6, type: 'rock', kind: 'boundary' });
+  };
+  // Main continuous boulder wall.
+  const N = 172;
+  for (let i = 0; i < N; i++) {
+    const a = ((i + randRange(rng, -0.2, 0.2)) / N) * TAU2;
+    addBoulder(a, BOUNDARY_RADIUS + randRange(rng, -0.9, 0.95), randRange(rng, 1.38, 2.12), cfg.top);
+  }
+  // A few tumbled boulders just inside the line for a natural, broken silhouette.
+  const M = 64;
+  for (let i = 0; i < M; i++) {
+    const a = ((i + 0.5 + randRange(rng, -0.3, 0.3)) / M) * TAU2;
+    addBoulder(a, BOUNDARY_RADIUS - randRange(rng, 1.9, 3.0), randRange(rng, 0.72, 1.08), cfg.top * 0.9);
+  }
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.0, flatShading: true });
+  const mesh = makeInstanced(cfg.geo, mat, items, true, true);
+  mesh.name = 'boundary';
+  return mesh;
 }
 
 // ── Distant backdrop ring (non-playable horizon scenery) ─────────────────────
@@ -518,6 +595,8 @@ const BACKDROP_STYLE = {
   dune: { amp: 38, peak: 58, base: '#b9845b', ridge: '#d39f6d', peakCol: '#efc78f', freq: 0.9, mesa: true },
   mire: { amp: 34, peak: 26, base: '#5f6c62', ridge: '#788577', peakCol: '#94a193', freq: 1.6 },
   cinder: { amp: 74, peak: 95, base: '#2a2231', ridge: '#3d2d3b', peakCol: '#5a3b42', freq: 1.2, volcano: true },
+  stair: { amp: 66, peak: 112, base: '#5d6878', ridge: '#8b969f', peakCol: '#eef3f7', freq: 1.3 },
+  slough: { amp: 22, peak: 18, base: '#4c5145', ridge: '#6c6d5d', peakCol: '#8b8a76', freq: 1.2 },
 };
 
 export function createBackdrop(def, seed) {

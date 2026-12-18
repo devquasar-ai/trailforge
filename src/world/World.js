@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { TerrainField } from './TerrainField.js';
 import { generateRoute } from '../game/route.js';
-import { seedFor } from '../game/terrains.js';
+import { seedFor, BOUNDARY_RADIUS } from '../game/terrains.js';
 import { clamp } from '../core/util.js';
 import { buildTerrainMesh } from './terrainMesh.js';
 import { SkyDome, buildEnvironmentMap } from './sky.js';
 import { FluidPlane, createHeightTexture } from './Fluid.js';
-import { createDecor, createLandmarks, createBackdrop } from './decor.js';
+import { createDecor, createLandmarks, createBackdrop, createBoundary } from './decor.js';
 import { RouteVisuals } from './RouteVisuals.js';
 import { ParticleSystem, WeatherSystem } from './Particles.js';
 import { TireTracks } from './TireTracks.js';
@@ -40,9 +40,14 @@ export class World {
     // ── Physics / route data ────────────────────────────────────────────────
     this.field = new TerrainField(def, this.seed);
     this.route = generateRoute(def, this.field, variant);
+    // Static collision world: trees, rocks, landmarks and the boulder boundary.
+    this.colliders = [];
+    this.boundaryRadius = BOUNDARY_RADIUS + 1.9;
     this.env = {
       surface: def.surface,
       fluid: def.fluid,
+      colliders: this.colliders,
+      boundaryRadius: this.boundaryRadius,
       normalAt: (x, z) => this.field.sample(x, z, 0.8, this._n || (this._n = {})),
     };
 
@@ -86,12 +91,15 @@ export class World {
       this.group.add(this.fluid.mesh);
     }
 
-    const decor = createDecor(this.field, this.route, def, settings.vegetation ?? 1, this.seed);
+    const decor = createDecor(this.field, this.route, def, settings.vegetation ?? 1, this.seed, this.colliders);
     this.decor = decor;
     this.group.add(decor.group);
 
-    this.landmarks = createLandmarks(this.field, def, this.route, this.seed);
+    this.landmarks = createLandmarks(this.field, def, this.route, this.seed, this.colliders);
     this.group.add(this.landmarks);
+
+    this.boundary = createBoundary(this.field, def, this.seed, this.colliders);
+    this.group.add(this.boundary);
 
     this.backdrop = createBackdrop(def, this.seed);
     this.group.add(this.backdrop);

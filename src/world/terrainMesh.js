@@ -10,6 +10,8 @@ const BIOME_TUNING = {
   dune: { tile: 5.2, normal: 1.25, roughness: 0.9 },
   mire: { tile: 6.5, normal: 0.8, roughness: 0.88 },
   cinder: { tile: 6.0, normal: 1.15, roughness: 0.86 },
+  stair: { tile: 6.2, normal: 1.05, roughness: 0.9 },
+  slough: { tile: 6.6, normal: 0.85, roughness: 0.84 },
 };
 
 function nearestTrailDist(trail, x, z, maxD = 7) {

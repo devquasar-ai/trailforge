@@ -12,6 +12,8 @@ function terrainGlyph(id) {
   if (id === 'canyon') return `<svg viewBox="0 0 48 32"><path d="M2 28V18h8v-6h7v-5h11v5h5v6h5v-4h6v14Z" fill="currentColor" opacity=".9"/><path d="M10 26h28M14 22h22M4 29h40" stroke="#0b1110" stroke-opacity=".35" stroke-width="2"/></svg>`;
   if (id === 'dune') return `<svg viewBox="0 0 48 32"><path d="M2 28c6-12 14-14 22-4 8-14 16-12 22 4Z" fill="currentColor" opacity=".9"/><path d="M20 28c6-9 11-9 17-2" stroke="#0b1110" stroke-opacity=".3" fill="none" stroke-width="2"/></svg>`;
   if (id === 'mire') return `<svg viewBox="0 0 48 32"><path d="M24 3c5 7 9 11 9 16a9 9 0 0 1-18 0c0-5 4-9 9-16Z" fill="currentColor" opacity=".9"/><path d="M6 27c4-3 7 3 11 0s7 3 11 0 7 3 11 0 6 2 9 0" stroke="currentColor" fill="none" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  if (id === 'stair') return `<svg viewBox="0 0 48 32"><path d="M2 29v-4h8v-6h8v-6h8V9h8V5h11v24Z" fill="currentColor" opacity=".9"/><path d="M10 25h6M18 19h6M26 13h6M34 8h7" stroke="#0b1110" stroke-opacity=".32" stroke-width="2" stroke-linecap="round"/><path d="M38 5l3-3 3 3-3 1.5Z" fill="#fff" opacity=".65"/></svg>`;
+  if (id === 'slough') return `<svg viewBox="0 0 48 32"><path d="M2 26c5-4 9 3 14-1s9 3 14-1 9 3 14 0v6H2Z" fill="currentColor" opacity=".9"/><path d="M14 22V6m0 5l5-5m-5 9l-5-6M34 22V12m0 3l4-4m-4 7l-4-5" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round"/><circle cx="24" cy="13" r="2.3" fill="currentColor" opacity=".65"/></svg>`;
   return `<svg viewBox="0 0 48 32"><path d="M4 29 20 7l6 10 4-5 14 17Z" fill="currentColor" opacity=".9"/><path d="M20 7l4 7-3 4-4-4Z" fill="#ff7a45"/><path d="M29 20c1 3 3 4 4 7h-8c0-3 3-4 4-7Z" fill="#ffcf6b"/></svg>`;
 }
 
@@ -58,7 +60,7 @@ export class UI {
           <div class="loading-title">TRAILFORGE</div>
           <div class="loading-sub" id="loading-sub">Saddling up…</div>
           <div class="loading-bar"><i></i></div>
-          <div class="loading-tip">PROCEDURAL TERRAIN · FIVE BIOMES · FIVE RIGS</div>
+          <div class="loading-tip">PROCEDURAL TERRAIN · SEVEN BIOMES · FIVE RIGS · FIVE ENGINES</div>
         </div>
       </div>
 
@@ -104,7 +106,7 @@ export class UI {
               <div class="rig-top"><span class="eyebrow">YOUR RIG <b class="mono" id="rig-index">1 / 5</b></span><button class="text-btn" data-action="garage">GARAGE ${ICONS.arrow}</button></div>
               <div class="rig-name-row">
                 <button class="round-btn" data-action="prev-vehicle" aria-label="Previous vehicle">${ICONS.chevronL}</button>
-                <div class="rig-title"><h3 id="rig-name">Trail Scout X4</h3><span id="rig-class">Overland Pickup · 4×4</span></div>
+                <div class="rig-title"><h3 id="rig-name">Trail Scout X4</h3><span id="rig-class">Overland Pickup · 4×4</span><span class="rig-trait" id="rig-trait">Balanced all-rounder</span></div>
                 <button class="round-btn" data-action="next-vehicle" aria-label="Next vehicle">${ICONS.chevronR}</button>
               </div>
               <div class="rig-stats" id="rig-stats"></div>
@@ -138,6 +140,12 @@ export class UI {
         <div id="target-marker" class="target-marker hidden"><span class="tm-arrow"></span><span class="tm-text mono" id="tm-text">CP 01</span></div>
         <div id="air-widget" class="air-widget hidden">AIR <b class="mono" id="air-time">0.0</b>s</div>
         <div class="hud-bottom">
+          <div class="hud-left">
+          <div class="hud-integrity glass" id="hud-integrity">
+            <span class="hi-label">${ICONS.shield}INTEGRITY</span>
+            <div class="hi-bar"><i id="hud-integrity-fill"></i></div>
+            <b class="mono" id="hud-integrity-val">100%</b>
+          </div>
           <div class="speedo glass">
             <svg viewBox="0 0 220 190" id="speedo-svg">
               <path d="${this._arcPath(110, 104, 82, 140, 400)}" class="speedo-track" pathLength="100" />
@@ -146,6 +154,7 @@ export class UI {
             </svg>
             <div class="speedo-readout"><span id="hud-speed" class="mono">0</span><span class="speedo-unit" id="hud-unit">KM/H</span></div>
             <div class="speedo-gear"><span class="gear-pill mono" id="hud-gear">N</span><span class="low-badge hidden" id="hud-low">LOW RANGE</span></div>
+          </div>
           </div>
           <div class="hud-vehicle glass">
             <div class="hud-vehicle-name"><span class="eyebrow">RIG</span><b id="hud-vehicle-name">Trail Scout X4</b></div>
@@ -474,6 +483,7 @@ export class UI {
     hud.classList.remove('hidden');
     this._hudInit = true;
     this._hudLast = {};
+    this._hudLastHealth = undefined; this._hitFlash = 0;
     this._mmKey = null;
     this.game.canvas?.classList.remove('blurred');
   }
@@ -536,6 +546,7 @@ export class UI {
   showResults(result, rec, meta) {
     const el = this.root.querySelector('#results');
     this._clearResultTimers();
+    this.clearToasts();
     const stars = result.stars;
     const title = stars === 3 ? 'Flawless expedition.' : stars === 2 ? 'So close to gold.' : 'Expedition complete.';
     let sub;
@@ -571,7 +582,7 @@ export class UI {
           <div class="stat-tile"><span>STYLE SCORE</span><b class="mono">${Math.round(result.style)}</b><em>DRIFT + AIR</em></div>
           <div class="stat-tile"><span>TOP SPEED</span><b class="mono">${Math.round(topSpeed)} <small>${speedUnit}</small></b><em>MAX VELOCITY</em></div>
           <div class="stat-tile"><span>AIR TIME</span><b class="mono">${result.airTotal.toFixed(1)}s</b><em>LONGEST ${result.maxAir.toFixed(1)}s</em></div>
-          <div class="stat-tile"><span>RECOVERIES</span><b class="mono">${result.resets}</b><em>${result.resets === 0 ? 'CLEAN RUN' : 'KEEP IT RUBBER DOWN'}</em></div>
+          <div class="stat-tile"><span>CONDITION</span><b class="mono">${Math.round(result.integrity ?? 100)}%</b><em class="${(result.wrecks || 0) === 0 && (result.hits || 0) === 0 ? 'good' : ''}">${(result.wrecks || 0) ? `${result.wrecks} WRECK${result.wrecks > 1 ? 'S' : ''}` : 'NO WRECKS'} · ${result.hits || 0} HIT${(result.hits || 0) === 1 ? '' : 'S'}</em></div>
         </div>
         <div class="results-obj">
           ${obj.map((o) => `<div class="robj ${o.ok ? 'ok' : 'miss'}"><span class="robj-check">${o.ok ? ICONS.check : ICONS.close}</span><div><b>${o.label}</b><em>${o.detail}</em></div></div>`).join('')}
@@ -679,11 +690,11 @@ export class UI {
         objEl.innerHTML = `
           <div class="menu-obj ${best.stars >= 1 ? 'done' : ''}"><span class="mstar">${ICONS.star}</span><div><b>Complete the expedition</b><em>Cross ${def.route.cpCount} checkpoints, then hit the finish arch</em></div><span class="obj-tag mono">${best.stars >= 1 ? 'DONE' : '1 ★'}</span></div>
           <div class="menu-obj ${best.stars >= 2 ? 'done' : ''}"><span class="mstar">${ICONS.star}</span><div><b>Finish under silver time</b><em>Beat ${formatTime(route.silverTime, true)} — ${def.route.avgSilver.toFixed(1)} m/s average</em></div><span class="obj-tag mono">${best.stars >= 2 ? 'DONE' : '2 ★'}</span></div>
-          <div class="menu-obj ${best.stars >= 3 ? 'done' : ''}"><span class="mstar">${ICONS.star}</span><div><b>Gold time + all 3 supply caches</b><em>Beat ${formatTime(route.goldTime, true)} and collect every cache on the way</em></div><span class="obj-tag mono">${best.stars >= 3 ? 'DONE' : '3 ★'}</span></div>`;
+          <div class="menu-obj ${best.stars >= 3 ? 'done' : ''}"><span class="mstar">${ICONS.star}</span><div><b>Gold time + all 3 supply caches</b><em>Beat ${formatTime(route.goldTime, true)} and collect every cache — each repairs 18% integrity</em></div><span class="obj-tag mono">${best.stars >= 3 ? 'DONE' : '3 ★'}</span></div>`;
       } else {
         objEl.innerHTML = `
           <div class="menu-obj"><span class="mstar">${ICONS.map}</span><div><b>Roam the whole biome</b><em>No clock, no gates — just you, the terrain and ${route.length.toFixed(0)} m of trails</em></div><span class="obj-tag mono">FREE</span></div>
-          <div class="menu-obj"><span class="mstar">${ICONS.cube}</span><div><b>Hunt down 3 supply caches</b><em>Gold beacons mark each cache. Follow the arrow to the nearest one</em></div><span class="obj-tag mono">3</span></div>
+          <div class="menu-obj"><span class="mstar">${ICONS.cube}</span><div><b>Hunt down 3 supply caches</b><em>Gold beacons mark each cache. Each one repairs 18% of your rig's integrity</em></div><span class="obj-tag mono">3</span></div>
           <div class="menu-obj"><span class="mstar">${ICONS.camera}</span><div><b>Pick your line</b><em>Try any rig, any camera, any route — nothing here counts against your stars</em></div><span class="obj-tag mono">CHILL</span></div>`;
       }
     }
@@ -713,6 +724,8 @@ export class UI {
     set('#rig-index', `${overall} / ${VEHICLES.length}`);
     set('#rig-name', spec.name);
     set('#rig-class', `${spec.klass} · ${spec.badge}`);
+    const traitEl = this.root.querySelector('#rig-trait');
+    if (traitEl) { traitEl.textContent = spec.trait || ''; traitEl.style.setProperty('--rigc', spec.visual.body); }
     const statDefs = [['Power', 'power'], ['Speed', 'speed'], ['Grip', 'grip'], ['Suspension', 'suspension']];
     const statsEl = this.root.querySelector('#rig-stats');
     if (statsEl) statsEl.innerHTML = statDefs.map(([label, key]) => `<div class="stat"><span>${label}</span><div class="bar"><i style="width:${spec.stats[key]}%"></i></div><b class="mono">${spec.stats[key]}</b></div>`).join('');
@@ -736,10 +749,11 @@ export class UI {
     const items = VEHICLES.map((v) => {
       const locked = stars < v.unlockStars;
       const active = v.id === activeSpec.id;
-      return `<button class="garage-item ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-action="pick-vehicle" data-vehicle="${v.id}">
+      return `<button class="garage-item ${active ? 'active' : ''} ${locked ? 'locked' : ''}" data-action="pick-vehicle" data-vehicle="${v.id}" style="--rigc:${v.visual.body};--riga:${v.visual.accent}">
+        <span class="gi-paint" title="Factory colours"><i style="background:${v.visual.body}"></i><i style="background:${v.visual.accent}"></i></span>
         <span class="gi-num mono">${v.number}</span>
         <span class="gi-main">
-          <span class="gi-head"><b class="gi-name">${v.name}</b><span class="gi-badge">${v.klass} · ${v.badge}</span></span>
+          <span class="gi-head"><b class="gi-name">${v.name}</b><span class="gi-badge">${v.klass} · ${v.badge}</span><span class="gi-trait">${v.trait || ''}</span></span>
           <span class="gi-tag">${v.tagline}</span>
           <span class="gi-stats">${statDefs.map(([label, key]) => `<span class="gi-stat"><i>${label}</i><span class="bar"><em style="width:${v.stats[key]}%"></em></span></span>`).join('')}</span>
         </span>
@@ -765,13 +779,13 @@ export class UI {
           <div><span class="eyebrow">GARAGE</span><h2>Pick your machine.</h2></div>
           <div class="garage-head-right"><span class="star-chip small"><span class="star-chip-ico">${ICONS.star}</span><b class="mono">${stars}</b><span class="mono">/ ${MAX_STARS}</span></span><button class="icon-btn" data-action="close-modal" aria-label="Close garage">${ICONS.close}</button></div>
         </header>
-        <p class="garage-lead">Five very different ways to get muddy. Every rig is a sidegrade — choose the character that suits your style and the terrain.</p>
+        <p class="garage-lead">Five very different ways to get muddy — and five different engine notes. The slow 6×6 and crawler claw up climbs and wade through mud the quick rigs bog in, while the buggy and trophy truck trade low-end grunt for speed and drift.</p>
         <div class="garage-list">${items}</div>
         <div class="garage-livery">
-          <div class="garage-livery-head"><span class="eyebrow">LIVERY</span><span class="dim small">Earn stars to unlock special paint</span></div>
+          <div class="garage-livery-head"><span class="eyebrow">LIVERY</span><span class="dim small">Earn stars to unlock bold paint jobs</span></div>
           <div class="livery-row">${livs}</div>
         </div>
-        <footer class="garage-foot"><span class="dim small">${ICONS.info} Unlock <b>Apex Predator</b> at 6 ★ to add the trophy truck to your fleet.</span></footer>
+        <footer class="garage-foot"><span class="dim small">${ICONS.info} All five rigs are available now, each with its own engine sound · liveries unlock at 2, 4, 7, 9 &amp; 13 ★. Rocks, trees and the boulder rim are solid!</span></footer>
       </aside>`;
   }
 
@@ -788,7 +802,7 @@ export class UI {
         <div class="guide-grid">
           <section class="guide-card">
             <h3>${ICONS.flag} The expedition loop</h3>
-            <p>Each biome hides a generated <b>${TERRAINS[0].route.cpCount + 1}-gate loop</b>. Amber beacons mark your next gate; teal ones are still waiting. Drive through the <b>Start / Finish</b> arch to complete the run.</p>
+            <p>Each of the seven biomes hides a generated <b>${TERRAINS[0].route.cpCount + 1}-gate loop</b> — from forest trails to the granite staircase of <b>Titan's Stair</b> and the mud pools of <b>Blackwater Slough</b>. Amber beacons mark your next gate; teal ones are still waiting. Drive through the <b>Start / Finish</b> arch to complete the run.</p>
             <p><b>Free Roam</b> drops the clock and gates entirely — explore, collect the three caches, and enjoy the view.</p>
           </section>
           <section class="guide-card">
@@ -798,7 +812,7 @@ export class UI {
               <li><span class="gs-ico">${ICONS.star}</span><div><b>Finish under silver time</b><em>Beat the silver target shown beside the timer</em></div></li>
               <li><span class="gs-ico">${ICONS.star}</span><div><b>Gold time + all 3 caches</b><em>Collect every gold supply cache and beat the gold target</em></div></li>
             </ul>
-            <p class="dim small">Stars unlock liveries at 4 ★, 9 ★ and 13 ★, and the <b>Apex Predator</b> trophy truck at 6 ★. Every gate, cache and star makes you a sharper driver.</p>
+            <p class="dim small">All five rigs are free from the start, each with its own engine voice. Seven biomes hold 21 ★; liveries unlock at 2 ★ (Sunset), 4 ★ (Sunburst), 7 ★ (Lagoon), 9 ★ (Midnight) and 13 ★ (Signal).</p>
           </section>
           <section class="guide-card">
             <h3>${ICONS.driving} Controls</h3>
@@ -818,15 +832,16 @@ export class UI {
           <section class="guide-card">
             <h3>${ICONS.mountain} Trail craft</h3>
             <ul class="guide-tips">
+              <li><b>Rocks and trees are solid.</b> Hit them hard and your rig loses <b>integrity</b> (top of the speedo). Below 48% it loses power; at 0% you're <b>wrecked</b> — patched to 55% with a +5 s penalty.</li>
+              <li><b>Supply caches repair 18%.</b> Hard landings also cost integrity; long-travel rigs absorb them best. A clean rig pays style points.</li>
+              <li><b>Match the rig to the ground.</b> Titan's Stair (35°+ granite risers) and Blackwater Slough (deep mud pools) are built for the slow trucks: Bog Titan and Rock Kraken crawl up in low range (<kbd>Shift</kbd>) and wade mud that bogs the quick rigs. Scout and Apex need a run-up on steep climbs; the Raptor spins out on them but flies on sand. Every rig has its own engine sound — listen for the diesel chug, the buggy wail and the V8 burble.</li>
               <li><b>Read the ground.</b> Mud and water kill grip and drag you down — keep momentum and use low range.</li>
-              <li><b>Steep climbs want speed.</b> Pick a line early; spinning tyres dig you into sand and snow.</li>
-              <li><b>Lava is instant recovery.</b> In Cinder Peak the glowing lake is off-limits; the central caldera is for looking at.</li>
-              <li><b>Air & drift pay style.</b> Style points don't affect stars, but they look great on the results sheet.</li>
+              <li><b>Lava is instant recovery.</b> In Cinder Peak the glowing lake is off-limits; the boulder rim around each biome is the edge of the map.</li>
               <li><b>Stuck or upside down?</b> Press <kbd>R</kbd>. The clock keeps running, so recover only when you must.</li>
             </ul>
           </section>
         </div>
-        <footer class="modal-foot"><span class="dim small">TRAILFORGE v1.0 · Autonomously built by DeepSeek-V4.1-Flash-1214 on 4× DGX Spark · Everything you see is generated in code.</span><button class="btn btn-primary" data-action="close-modal"><span>GOT IT</span>${ICONS.check}</button></footer>
+        <footer class="modal-foot"><span class="dim small">TRAILFORGE v1.1 · Autonomously built by DeepSeek-V4.1-Flash-1214 on 4× DGX Spark · Everything you see is generated in code.</span><button class="btn btn-primary" data-action="close-modal"><span>GOT IT</span>${ICONS.check}</button></footer>
       </div>`;
   }
 
@@ -944,7 +959,9 @@ export class UI {
       marker: q('#target-marker'), markerText: q('#tm-text'), markerArrow: q('#target-marker .tm-arrow'), fps: q('#fps'),
       mapWrap: q('#hud-map-wrap'), map: q('#minimap'), hints: q('.hud-hints'), touch: q('#touch-controls'),
       starEls: Array.from(q('#hud-stars').children),
+      integrityWrap: q('#hud-integrity'), integrityFill: q('#hud-integrity-fill'), integrityVal: q('#hud-integrity-val'),
     };
+    this._hudLastHealth = undefined; this._hitFlash = 0;
     this._hudCache = {};
     this._hudRouteKey = null;
     this._mmKey = null;
@@ -992,6 +1009,17 @@ export class UI {
       if (e.starEls[i].className !== want) e.starEls[i].className = want;
     }
     this._hudSet('style', e.style, String(Math.round(s.style)));
+
+    // Vehicle integrity: flashes on damage, colour-coded, pulses when wrecked.
+    const healthPct = Math.round(clamp(tel.health ?? 100, 0, 100));
+    if (this._hudLastHealth === undefined) this._hudLastHealth = healthPct;
+    if (healthPct < this._hudLastHealth - 0.5) this._hitFlash = 0.5;
+    this._hudLastHealth = healthPct;
+    if (this._hitFlash > 0) this._hitFlash = Math.max(0, this._hitFlash - dt);
+    this._hudSet('health', e.integrityVal, `${healthPct}%`);
+    if (this._hudCache.healthW !== healthPct) { this._hudCache.healthW = healthPct; e.integrityFill.style.width = `${healthPct}%`; }
+    const hcls = `hud-integrity glass${healthPct < 25 ? ' crit' : healthPct < 55 ? ' warn' : ''}${this._hitFlash > 0.01 ? ' hit' : ''}${tel.wrecked ? ' wrecked' : ''}`;
+    if (this._hudCache.healthCls !== hcls) { this._hudCache.healthCls = hcls; e.integrityWrap.className = hcls; }
 
     // Mission strip
     this._hudSet('terrain', e.terrain, `${def.name.toUpperCase()} · ${def.difficulty.toUpperCase()}`);

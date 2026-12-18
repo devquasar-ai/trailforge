@@ -15,19 +15,27 @@ export function generateRoute(def, field, variant = 0) {
   const cfg = def.route;
   const fluid = field.fluid;
   const hazard = !!(fluid && (fluid.type === 'lava' || fluid.type === 'water'));
-  const minH = fluid ? fluid.level + (hazard ? cfg.minClear : Math.min(cfg.minClear, 0.35)) : 5.0;
+  // Dry ground requirement for checkpoints / start / caches. Non-hazard fluids
+  // (bog, mud) may be forded along the trail itself, down to `wade` below the
+  // surface — that is how the mud-pit routes cross their pools.
+  const pointMinH = fluid ? fluid.level + (hazard ? cfg.minClear : Math.min(cfg.minClear, 0.35)) : 5.0;
+  const wade = fluid && !hazard ? (cfg.wade ?? 0) : 0;
+  const minH = wade > 0 ? fluid.level - wade : pointMinH;
   const s = {};
-  const hardSlope = def.id === 'dune' || def.id === 'canyon' ? 0.82 : 0.72;
-  const softSlope = hardSlope * 0.84;
+  const hardSlope = cfg.hardSlope ?? (def.id === 'dune' || def.id === 'canyon' ? 0.82 : 0.72);
+  const softSlope = cfg.softSlope ?? hardSlope * 0.84;
+  const cpMaxSlope = cfg.cpMaxSlope ?? hardSlope * 0.92;
+  const wades = !!(fluid && !hazard && wade > 0);
+  const wantsSteep = cfg.preferSteep > 0;
   const N = 8; // start + 7 checkpoints
   const step = TAU / N;
   const SUB = 24;
 
-  function validPoint(x, z, maxSlope, hazardMargin = cfg.minClear) {
+  function validPoint(x, z, maxSlope, hazardMargin = cfg.minClear, minHeight = pointMinH) {
     const r = Math.hypot(x, z);
     if (r > PLAY_RADIUS - 4 || r < 36) return false;
     field.sample(x, z, 0.8, s);
-    if (s.h < minH) return false;
+    if (s.h < minHeight) return false;
     if (hazard && s.h < fluid.level + hazardMargin) return false;
     if (s.slope > maxSlope) return false;
     return true;
@@ -80,7 +88,8 @@ export function generateRoute(def, field, variant = 0) {
           const shape = 0.55 * Math.sin(3 * ang + shapePhase) + 0.45 * Math.sin(2 * ang - shapePhase * 0.7);
           const rad = cfg.baseRadius + cfg.wobble * shape + randRange(rng, -5, 5) * widen;
           const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
-          if (!validPoint(x, z, hardSlope * 0.92)) continue;
+          // Checkpoints may stand in ankle-deep mud on wading terrain; start and caches stay dry.
+          if (!validPoint(x, z, cpMaxSlope, cfg.minClear, wades ? fluid.level - 0.3 : pointMinH)) continue;
           const st = segmentStats(controls[k - 1], { x, z });
           let extraBad = 0;
           if (k === N - 1) extraBad += segmentStats({ x, z }, controls[0], 14).bad;
@@ -115,6 +124,7 @@ export function generateRoute(def, field, variant = 0) {
 
     // Score the actual spline (not just the chords).
     let bad = 0, maxSlope = 0, minHeight = Infinity, penalty = 0;
+    let steepCount = 0, wadeCount = 0;
     for (const p of samples) {
       const r = Math.hypot(p.x, p.z);
       field.sample(p.x, p.z, 0.8, s);
@@ -125,8 +135,10 @@ export function generateRoute(def, field, variant = 0) {
       if (r > PLAY_RADIUS - 3 || r < 30) { bad++; penalty += 20; }
       if (p.h < minH) { bad += 3; penalty += 30; }
       if (hazard && p.h < fluid.level + cfg.minClear) { bad += 3; penalty += 30; }
+      if (wantsSteep && s.slope >= cfg.preferSteep) steepCount++;
+      if (wades && p.h < fluid.level - Math.min(0.45, wade * 0.5)) wadeCount++;
     }
-    return { controls, samples, length, bad, penalty, maxSlope };
+    return { controls, samples, length, bad, penalty, maxSlope, steepFrac: steepCount / samples.length, wadeFrac: wadeCount / samples.length };
   }
 
   let best = null;
@@ -135,8 +147,13 @@ export function generateRoute(def, field, variant = 0) {
     const seed = (baseSeed + Math.imul(i, 0x9e3779b1)) >>> 0;
     const res = attempt(seed, i < 6 ? 1 : 1.5);
     if (!res) continue;
-    const score = res.bad * 100 + res.penalty + res.maxSlope * 4;
-    if (!best || score < best.score) { best = { ...res, score }; if (res.bad === 0 && res.maxSlope < softSlope) break; }
+    let score = res.bad * 100 + res.penalty + res.maxSlope * 4;
+    if (wantsSteep) score -= res.steepFrac * (cfg.steepBonus ?? 55);
+    if (wades) score -= res.wadeFrac * (cfg.wadeBonus ?? 45);
+    if (!best || score < best.score) {
+      best = { ...res, score };
+      if (res.bad === 0 && res.maxSlope < softSlope && !wantsSteep && !wades) break;
+    }
   }
   if (!best) throw new Error(`Route generation failed for terrain ${def.id}`);
   const { controls, samples, length } = best;
@@ -164,7 +181,11 @@ export function generateRoute(def, field, variant = 0) {
 
   // Start pose: a short rollout ahead of the Start/Finish arch so the chase
   // camera never begins inside the banner and the hero shot has room to breathe.
-  const START_OFFSET = 6; // route samples (~16 m along the trail)
+  let START_OFFSET = 6; // route samples (~16 m along the trail)
+  if (fluid && !hazard) {
+    // Never spawn the rig in a pool: slide along the opening straight to dry ground.
+    for (const off of [6, 4, 2, 0, 8, 10, 12, 14]) { if (samples[off].h >= fluid.level + 0.12) { START_OFFSET = off; break; } }
+  }
   const p0 = samples[START_OFFSET], pa = samples[START_OFFSET + 6];
   const dirX = pa.x - p0.x, dirZ = pa.z - p0.z;
   const dl = Math.hypot(dirX, dirZ) || 1;
@@ -177,6 +198,8 @@ export function generateRoute(def, field, variant = 0) {
   const rngC = mulberry32((baseSeed ^ 0xa5a5a5a5) >>> 0);
   const caches = [];
   const cacheGateIdx = [2, 4, 6];
+  // Supply caches always sit on solid, dry ground (never in a bog or pool).
+  const cacheMinH = fluid ? fluid.level + (hazard ? cfg.minClear + 0.35 : Math.max(0.5, pointMinH - fluid.level)) : pointMinH;
   for (let ci = 0; ci < cacheGateIdx.length; ci++) {
     const gi = cacheGateIdx[ci];
     const g = gates[gi];
@@ -192,12 +215,25 @@ export function generateRoute(def, field, variant = 0) {
       const along = randRange(rngC, -6, 6);
       const x = g.x - tz * side * dist + tx * along;
       const z = g.z + tx * side * dist + tz * along;
-      if (!validPoint(x, z, 0.42, cfg.minClear + (hazard ? 0.35 : 0.1))) continue;
+      if (!validPoint(x, z, 0.42, cfg.minClear + (hazard ? 0.35 : 0.1), cacheMinH)) continue;
       const d = Math.hypot(x - g.x, z - g.z);
       if (d < 9) continue;
       const score = s.slope * 5 + Math.abs(d - 17) * 0.2;
       if (score < bestScore) { bestScore = score; placed = { x, z }; }
       if (t > 20 && placed) break;
+    }
+    if (!placed) {
+      // Fallback: spiral outward from the gate until a dry, gentle spot turns up.
+      let bestD = Infinity;
+      for (let ring = 9; ring <= 57 && !placed; ring += 3) {
+        for (let a = 0; a < 24; a++) {
+          const ang = (a / 24) * Math.PI * 2 + ci * 0.7;
+          const x = g.x + Math.cos(ang) * ring, z = g.z + Math.sin(ang) * ring;
+          if (!validPoint(x, z, 0.42, cfg.minClear + (hazard ? 0.35 : 0.1), cacheMinH)) continue;
+          const d = Math.hypot(x - g.x, z - g.z);
+          if (d < bestD) { bestD = d; placed = { x, z }; }
+        }
+      }
     }
     if (!placed) placed = { x: g.x, z: g.z };
     caches.push({ id: ci, gateIndex: gi, number: ci + 1, x: placed.x, z: placed.z, h: field.heightAt(placed.x, placed.z) });
@@ -212,6 +248,8 @@ export function generateRoute(def, field, variant = 0) {
     direction: { x: start.dx, z: start.dz },
     generationScore: best.score,
     maxRouteSlope: best.maxSlope,
+    steepFrac: best.steepFrac ?? 0,
+    wadeFrac: best.wadeFrac ?? 0,
   };
 
   // Position + heading at a given arc distance (used for resets and test bot).

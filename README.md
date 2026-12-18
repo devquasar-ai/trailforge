@@ -1,10 +1,20 @@
 # TRAILFORGE — Offroad Expeditions
 
-A complete, dependency-light **3D off-road expedition simulator** that runs in the browser. Five procedurally generated biomes, five hand-tuned procedural rigs, a custom 120 Hz rigid-body vehicle simulation, a full progression system and a premium field-journal interface — all built from free, open-source, local-only technology.
+A complete, dependency-light **3D off-road expedition simulator** that runs in the browser. Seven procedurally generated biomes, five hand-tuned procedural rigs with five distinct engine voices, a custom 120 Hz rigid-body vehicle simulation, a full progression system and a premium field-journal interface — all built from free, open-source, local-only technology.
 
 Everything you see is generated in code: terrain, sky, clouds, vegetation, vehicles, audio and UI icons. No external assets, CDNs, trackers or telemetry.
 
 > **Autonomously made by DeepSeek-V4.1-Flash-1214 on 4× DGX Spark** — ring-connected using the [4× Spark cluster TP4 ring recipe](https://github.com/devquasar-ai/spark-vllm-recipes/blob/main/recipes/4x-spark-cluster/deepseek-v4.1-flash-1214-tp4-ring.yaml). Built in **2:55:12** across **229 agent turns** from a single human prompt. Details, verbatim prompt and stats: [`PROVENANCE.md`](PROVENANCE.md).
+
+## Branches — the original single-prompt build is preserved
+
+| Branch | What it is |
+| --- | --- |
+| **`original`** | **A preserved snapshot of the original single-prompt autonomous build (v1.0.0, commit `9a9849b`)** — the 5-biome, 5-rig game created in one autonomous run from the prompt in [`PROVENANCE.md`](PROVENANCE.md), untouched. This branch is the proof of what the model produced from a single prompt; it is kept permanently. It is identical to `main`. |
+| **`main`** | The published v1.0.0 release — same commit as `original`, not modified by later work. |
+| **`v1.1-rigs-sounds-territory`** | The v1.1 update (this branch): brighter liveries, clearly differentiated rigs (slow 6×6/climbers vs fast rigs), five distinct engine sounds, solid tree/rock collisions & natural map boundary, vehicle integrity/damage, Apex Predator selectable from the start, and two new truck-favouring biomes — **Titan's Stair** (steep hillclimb) and **Blackwater Slough** (mud pit) — for 7 biomes and 21 ★. See [`CHANGELOG.md`](CHANGELOG.md). |
+
+To play the untouched original build: `git checkout original`. To play the update: `git checkout v1.1-rigs-sounds-territory`.
 
 ## Watch the gameplay trailer
 
@@ -12,9 +22,26 @@ Everything you see is generated in code: terrain, sky, clouds, vegetation, vehic
 
 ▶ **[Play / download the 37-second trailer — MP4, 720p, live in-game audio](media/trailforge-gameplay.mp4)**
 
-The trailer was recorded in real time from the built game and includes its live procedural audio: engine, gravel, music, ambience and UI/gameplay SFX. It shows the camp menu, the full garage, action on four biomes and a three-star results sheet.
+The trailer was recorded in real time from the built game and includes its live procedural audio: engine, gravel, music, ambience and UI/gameplay SFX. It shows the camp menu, the full garage, action on four of the original biomes and a three-star results sheet.
 
 ![Gameplay preview — Cinder Peak and Dune Sea](media/trailforge-gameplay.gif)
+
+### What's new in v1.1 (local, not yet published)
+
+- **More colourful rigs & liveries.** Each rig has a bolder factory colour scheme (sunset-orange Scout, marigold/teal Dune Raptor, forest-green/gold Bog Titan, turquoise/lemon Rock Kraken, crimson/white Apex Predator), tinted garage strips, paint swatches, stat bars and a trait badge. Six liveries now exist: Factory, **Sunset** (2 ★), **Sunburst** (4 ★), **Lagoon** (7 ★), **Midnight** (9 ★) and **Signal** (13 ★). **All five rigs — including the Apex Predator — are selectable from a fresh save.**
+- **Rigs that actually feel different** (measured by the automated sim suite):
+  - **Trail Scout X4** — balanced 4×4 all-rounder, ~142 km/h, 0–100 in 5.2 s. Can crawl medium climbs in low range, but bogs on steep technical risers.
+  - **Dune Raptor** — light RWD buggy: ~178 km/h, 0–100 in 4.3 s, loose tail for drifts — but it spins out on steep climbs (fails a 31° slope from rest) and is hopeless in deep mud.
+  - **Bog Titan 6×6** — heavy torque monster capped at **~56 km/h**: slow everywhere on a normal trail, yet it is the **strongest hill-climber** (clears 35° granite risers in low range while quick rigs stall or creep) and the **best wader** (≈20 km/h through 0.8 m mud vs ~14 for the Scout and ~11 for the Apex).
+  - **Rock Kraken** — crawler capped at **~51 km/h** with huge low-end torque, 52 cm travel and 1.8× the low-speed turning response of the 6×6 — second-best climber and the fastest rig in thick mud.
+  - **Apex Predator** — fastest rig (~185 km/h, 0–100 in 3.5 s) with plush long-travel landings and a lively rear at pace. Tall race gearing means it needs a run-up on steep climbs (bogs above ~29°) and deep mud swallows it.
+  - **Fast rigs bog on steep grades; trucks don't.** A slope/mud-load "bog zone" cuts drive on the Scout, Raptor and Apex when the going gets steep or deep, while the Bog Titan and Kraken keep pulling in crawler range. On standard trails the truck lap times are 25–45% slower than the quick rigs; on the two new truck-turf levels they win by 20–50%.
+- **Five distinct engine sounds.** The procedural Web Audio engine now re-voices itself per rig: a smooth petrol six (Scout), a shrill high-revving buggy with intake whine and overrun pops (Raptor), a slow chugging turbo-diesel six with deep sub-bass, lumpy tremolo, rumble and turbo whistle (Bog Titan), a loping thumper with gear whine (Kraken) and a deep burbling V8 with heavy overrun crackle (Apex).
+- **Two new truck-favouring levels (7 biomes total, 21 ★):**
+  - **Titan's Stair — Granite Escarpment** (Hard, #06): a giant up-and-down granite staircase with 31–39° risers and snow-capped benches; routes are 65%+ steep, checkpoints sit on the ledges. Low range is essential — Bog Titan and Rock Kraken win, Scout and Raptor lose 50%+ time.
+  - **Blackwater Slough — Sunken Bottoms** (Expert, #07): overcast dusk, drizzle, cypress and reeds around pools of black gumbo ~1 m deep. 40%+ of every route fords the mud; drag is per-wheel (not mass-scaled), so torquey trucks plough through while quick rigs bog. Starts, supply caches and checkpoints stay on dry ground (checkpoints at most ankle-deep).
+- **Solid world collisions & vehicle integrity** (as before): trees, cacti, boulders, landmark rocks/trunks and the boundary ring block the car; hitting them or landing heavily costs integrity; below 48% power drops and smoke appears; at 0% the rig is wrecked and patched to 55% at the last checkpoint with +5 s; caches repair +18%.
+- **Natural map boundary.** A ring of 236 biome-coloured boulders guards the foot of the mountain rim with a hidden backstop behind it.
 
 ![TRAILFORGE camp menu — Pine Ridge](screenshots/camp-pine.jpg)
 
@@ -22,9 +49,13 @@ The trailer was recorded in real time from the built game and includes its live 
 | --- | --- | --- |
 | ![Copper Canyon camp](screenshots/camp-canyon.jpg) | ![Dune Sea camp](screenshots/camp-dune.jpg) | ![Mirefen camp](screenshots/camp-mire.jpg) |
 
-| Cinder Peak | Garage | Results |
+| Cinder Peak | Titan's Stair | Blackwater Slough |
 | --- | --- | --- |
-| ![Cinder Peak camp](screenshots/camp-cinder.jpg) | ![Garage — Bog Titan 6×6](screenshots/garage-bogtitan.jpg) | ![Expedition results](screenshots/results.jpg) |
+| ![Cinder Peak camp](screenshots/camp-cinder.jpg) | ![Titan's Stair camp](screenshots/camp-stair.jpg) | ![Blackwater Slough camp](screenshots/camp-slough.jpg) |
+
+| Action — Titan's Stair | Action — Blackwater Slough | Garage & Results |
+| --- | --- | --- |
+| ![Bog Titan climbing Titan's Stair](screenshots/action-stair.jpg) | ![Rock Kraken wading Blackwater Slough](screenshots/action-slough.jpg) | ![Garage — Bog Titan 6×6](screenshots/garage-bogtitan.jpg) · ![Expedition results](screenshots/results.jpg) |
 
 ---
 
@@ -89,20 +120,23 @@ Each biome contains a generated, checkpoint-marked loop:
 
 Times adapt to each generated route and are shown in the camp goal panel, at the top of the HUD and in the field guide. The minimap, progress pips and live stars show exactly where you stand.
 
-- **Style points** are a separate bragging-rights score for air time and slides — they never affect stars.
-- **Recoveries (`R` or auto-recover)** put you back at your last checkpoint, but the clock keeps running. Deep water, lava and getting stuck cost time, not the run.
-- **Free Roam** removes the clock and gates. Roam, collect the three caches, try any rig and camera. Nothing is recorded against your stars.
+- **Integrity:** your rig has 100% integrity. Hitting trees, cacti, boulders or landmarks hard — or landing heavily from a big jump — costs integrity. Below 48% the engine loses power and starts smoking. At 0% you are **wrecked**: patched to 55% at your last checkpoint with **+5 s** on the clock. Supply caches repair **+18%** each (long-travel rigs absorb hard landings better).
+- **Natural boundary:** each biome is enclosed by a visible ring of tumbled boulders at the foot of the mountains, backed by a physics guard — you can never drive off the map.
+- **Style points** are a separate bragging-rights score for air time, slides and finishing with your rig in one piece — they never affect stars.
+- **Recoveries (`R` or auto-recover)** put you back at your last checkpoint, but the clock keeps running. Deep water, lava and getting stuck cost time, not the run. Manual recovery does not repair damage.
+- **Free Roam** removes the clock and gates. Roam, collect the three caches (they still repair your rig), try any rig and camera. Nothing is recorded against your stars.
 
 ### Progression
 
-Stars and best times are saved in this browser's `localStorage` (`trailforge.save.v2`). Everything else is unlocked by earning stars across all five biomes (15 ★ total):
+Stars and best times are saved in this browser's `localStorage` (`trailforge.save.v2`). **All five rigs are available from the start**; liveries unlock as you earn stars across all seven biomes (21 ★ total):
 
 | Stars | Unlock |
 | --- | --- |
-| 4 ★ | **Sunburst** livery |
-| 6 ★ | **Apex Predator** trophy truck (fifth rig) |
-| 9 ★ | **Midnight** livery |
-| 13 ★ | **Signal** livery |
+| 2 ★ | **Sunset** livery (coral & navy) |
+| 4 ★ | **Sunburst** livery (yellow & black) |
+| 7 ★ | **Lagoon** livery (turquoise & cream) |
+| 9 ★ | **Midnight** livery (navy & amber) |
+| 13 ★ | **Signal** livery (white & red) |
 
 Each biome has **4 route/terrain variants** ("New Route" in camp). A variant picks a new deterministic seed, so both the landform and the checkpoint/cache layout are freshly generated while remaining fair and validated.
 
@@ -124,7 +158,7 @@ Each biome has **4 route/terrain variants** ("New Route" in camp). A variant pic
 
 ---
 
-## The world: five generated biomes
+## The world: seven generated biomes
 
 Every world is computed from a seed with layered gradient noise + hand-crafted biome shaping, then validated for drivability. Terrain height is an analytic function shared by physics, rendering, water depth textures, minimaps and tests.
 
@@ -135,6 +169,8 @@ Every world is computed from a seed with layered gradient noise + hand-crafted b
 | 03 | **Dune Sea** — Erg Namira | Asymmetric transverse dunes with sharp crests and slip faces, sand ripples, hard blue sky | Loose sand drag; big air off crests. | 491 m | 01:09 / 00:58 |
 | 04 | **Mirefen** — Drowned Peatlands | Flooded peat bog, cypress groves, reeds, drizzle & mist | Brown water and wet mud cut grip and drag hard — low range advised. | 516 m | 01:06 / 00:55 |
 | 05 | **Cinder Peak** — Ashfall Caldera | Basalt caldera, charred trees, embers, lava lake, dramatic dusk sky | Lava is instant recovery. Headlights on. Expert. | 532 m | 01:06 / 00:55 |
+| 06 | **Titan's Stair** — Granite Escarpment | Giant granite staircase: steep risers (31–39°) between snowy benches, alpine pines, cairn, cold clear sky | 65%+ of the route is steep (≥ 0.42 slope). Low range essential; Bog Titan & Rock Kraken thrive, quick rigs bog down. | 509 m | 00:59 / 00:48 |
+| 07 | **Blackwater Slough** — Sunken Bottoms | Flooded mud pit: broad ~1 m pools of black gumbo, cypress grove, reeds, drizzle at amber dusk | 40%+ of the route fords deep mud (wading is not a hazard). Per-wheel mud drag: trucks plough through, quick rigs bog. | 531 m | 01:33 / 01:17 |
 
 \* Variant 0 numbers; every "New Route" variant regenerates both landform seed and course, with targets derived from route length and biome speed factors.
 
@@ -143,28 +179,28 @@ Every world is computed from a seed with layered gradient noise + hand-crafted b
 - **Terrain:** analytic heightfield with 128–288² meshes, biome vertex-colour stratigraphy (snow line, slope-rock, shoreline, heat-tinted rock), seamlessly tiling procedural albedo + normal detail maps, baked dirt trail with ruts.
 - **Sky & atmosphere:** custom GLSL sky dome (Rayleigh-style gradient, sun disc + glow, animated five-octave clouds, stars), biome-matched PMREM environment reflections, exponential fog, hemisphere + directional sun with stabilised 1K–4K cascaded-follow shadows.
 - **Fluid:** one shader for alpine water, murky bog water and molten lava — reads a GPU heightfield texture of the terrain to clip to basins, fade by depth, draw animated shoreline foam, ripples, Fresnel sky reflection, sun glints and drifting lava crust. Lava adds flickering point lights and HDR bloom.
-- **Scenery:** instanced pines, cypresses with hanging moss, saguaros, dry bushes, charred trees, layered sandstone, basalt column outcrops, grass/reed/dry tufts with GPU wind sway, natural sandstone arches, cairns, ancient cypress grove, volcanic column crown, and a full 360° distant mountain/volcano backdrop.
+- **Scenery:** instanced pines, cypresses with hanging moss, saguaros, dry bushes, charred trees, layered sandstone, basalt column outcrops, grass/reed/dry tufts with GPU wind sway, natural sandstone arches, cairns, ancient cypress grove, volcanic column crown, a 360° ring of 236 tumbled boundary boulders, and a full distant mountain/volcano backdrop.
 - **Course furniture:** checkpoint and finish arches with generated banners, flags, ground stripes, additive light pillars, pulsing ground rings, floating beacons and numbered badges; collectible gold supply crates with beams, rings and pickup bursts.
 - **Vehicles:** fully procedural PBR models — extruded body profiles, bevels, clearcoat paint, merged detail geometry (bull bars, winches, snorkels, roof racks, LED pods, ladders, jerry cans, spare wheels, working brake/tail lamps), chunky lugged tyres with beadlock rims, tube frames, helical coilover springs, canvas canopies and canvas-text decals.
-- **Effects:** pooled particle system for dust, mud, splash, exhaust, sparks, embers, confetti; ring-buffer tyre tracks that follow the terrain; biome ambience (rain lines, blowing sand, floating motes, embers); bloom, filmic ACES tone mapping, SMAA, subtle vignette/grade/grain.
-- **Audio (100% Web Audio, no files):** RPM-driven three-oscillator engine with soft clipping and throttle filter, gravel/tyre slip noise, wind, biome ambience (bird phrases, desert wind, dunes gusts, swamp frogs/rain/drips, volcanic rumble/crackle), evolving ambient music pads, checkpoint/cache/finish/landing/crash/horn/UI SFX, five independent volume sliders.
-- **Interface:** live 3D camp showcase with orbit control, biome strip, rig carousel, objective-based goal panel, garage drawer with stats & liveries, field guide, tabbed settings, SVG speedometer, live minimap with hillshade + route + beacons + player heading, gate progress pips, target arrow (on-screen + screen-edge mode), air-time & drift callouts, toasts, pause menu, animated results sheet, unlock banners and responsive layouts.
+- **Effects:** pooled particle system for dust, mud, splash, exhaust, sparks, leaves/wood chips, rock debris, damage smoke, embers and confetti; ring-buffer tyre tracks that follow the terrain; biome ambience (rain lines, blowing sand, floating motes, embers); bloom, filmic ACES tone mapping, SMAA, subtle vignette/grade/grain.
+- **Audio (100% Web Audio, no files):** per-rig engine voicing — four oscillators, soft-clipper drive curve, throttle filter, lumpiness tremolo LFO, turbo/gear whine, sub-rumble bed and overrun pops (Scout smooth petrol six, Raptor shrill buggy with intake whine + pops, Bog Titan slow chugging turbo-diesel, Kraken loping crawler with gear whine, Apex deep burbling V8) — plus gravel/tyre slip noise, wind, biome ambience (bird phrases, desert wind, dunes gusts, swamp frogs/rain/drips, summit wind, slough frogs/bubbles/rain, volcanic rumble/crackle), evolving ambient music pads, checkpoint/cache/finish/landing/crash/horn/UI SFX, five independent volume sliders.
+- **Interface:** live 3D camp showcase with orbit control, biome strip, rig carousel with driving-trait badge, objective-based goal panel, colour-coded garage drawer with paint swatches, traits & six liveries, field guide, tabbed settings, SVG speedometer with an integrity gauge (flashes on damage), live minimap with hillshade + route + beacons + player heading, gate progress pips, target arrow (on-screen + screen-edge mode), air-time & drift callouts, toasts, pause menu, animated results sheet with a condition tile, unlock banners and responsive layouts.
 
 ---
 
 ## The rigs
 
-All rigs are sidegrades — each is the best choice for a different driver.
+All rigs are sidegrades — each has a clearly different character on the road and in the garage. The numbers below are measured by the automated handling tests (`npm run test:sim`).
 
-| Rig | Class | Drivetrain | Power / Speed / Grip / Suspension | Personality |
-| --- | --- | --- | --- | --- |
-| **Trail Scout X4** | Overland Pickup | 4×4 | 68 / 66 / 78 / 72 | Balanced, plush, predictable — the reference rig. |
-| **Dune Raptor** | Rear-Drive Buggy | RWD | 82 / 88 / 62 / 86 | Featherweight, huge rear tyres, long travel, loves to slide. |
-| **Bog Titan 6×6** | Expedition Crawler | 6×6 | 74 / 46 / 86 / 76 | 2.65 t, six driven tyres, unstoppable wading torque, slow. |
-| **Rock Kraken** | Tube-Frame Crawler | 4×4 | 86 / 34 / 94 / 96 | Monstrous tyres, 50 cm travel, crawler gears, tight turning. |
-| **Apex Predator** | Trophy Truck | 4×4 | 96 / 94 / 84 / 92 | Unlocks at 6 ★. 500 hp-class flagship with 52 cm landing gear. |
+| Rig | Class | Drivetrain | Factory colours | Power / Speed / Grip / Suspension | Top speed | Character |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Trail Scout X4** | Overland Pickup | 4×4 | Sunset orange / cream | 68 / 62 / 78 / 72 | ≈142 km/h | **Balanced all-rounder.** 0–100 in 5.2 s, plush and stable; climbs medium hills in low range but bogs on steep risers. Smooth petrol-six engine note. |
+| **Dune Raptor** | Rear-Drive Buggy | RWD | Marigold yellow / teal | 82 / 94 / 56 / 88 | ≈178 km/h | **Drift & dune specialist.** 0–100 in 4.3 s, loose rear, long travel — spins out on climbs steeper than ~28° and is the slowest rig in mud. Shrill, raspy buggy wail with intake whine and overrun pops. |
+| **Bog Titan 6×6** | Expedition Crawler | 6×6 | Forest green / gold | 94 / 30 / 92 / 78 | ≈56 km/h | **Climber & wader.** Slowest rig on any trail, yet clears 35° granite risers from rest in low range and wades 0.8 m mud at ~20 km/h (Scout ≈14, Apex ≈11, Raptor ≈8). Slow, lumpy turbo-diesel chug. |
+| **Rock Kraken** | Tube-Frame Crawler | 4×4 | Turquoise / lemon | 84 / 22 / 98 / 98 | ≈51 km/h | **Rock crawler.** Very slow on straights; huge torque, 52 cm travel, 1.8× the yaw agility of the 6×6 and the fastest rig in thick mud (~21 km/h at 0.8 m). Loping thumper with gear whine. |
+| **Apex Predator** | Trophy Truck | 4×4 | Crimson / white / gold rims | 98 / 98 / 84 / 94 | ≈185 km/h | **High-speed trophy truck.** Quickest rig (0–100 in 3.5 s, 185 km/h), plush 52 cm landing gear, loose tail at pace — needs a run-up on steep climbs (bogs above ~29°) and hates deep mud. Burbling V8 with overrun crackle. |
 
-Each rig differs in mass, centre-of-mass height, anti-roll stiffness, suspension travel/damping, torque, top speed, steering lock/speed, grip, drivetrain shares, brake bias, wheel radii/widths and air control — not just paint.
+Under the paint, each rig differs in mass, centre-of-mass height, anti-roll stiffness, per-axle suspension travel/damping, torque band (`lowEnd` / `curvePower` / `crawl` bog zone / `launch` assist), throttle response, rev-limited top speed, low-range gearing, steering lock and rate, front/rear grip distribution, drivetrain shares, brake bias, wheel radii/widths, air control and engine voicing. The sim suite asserts the speed ladder, launch ladder, hill-climb ability at 31°/35° (Bog Titan and Kraken crawl up; Scout and Apex bog), mud-wading speeds, turning agility and lap-pace ladders (slow trucks never beat the quick rigs on standard trails, but win on Titan's Stair and Blackwater Slough), so the differences cannot silently regress.
 
 ![Garage — Apex Predator](screenshots/garage-apex.jpg)
 
@@ -189,7 +225,7 @@ Quality presets also rebuild the world at the new mesh/flora/particle density. C
 src/
 ├── core/            util, seeded noise, settings, SaveStore, Input, AudioEngine
 ├── game/
-│   ├── terrains.js  pure data + height/colour functions for the 5 biomes
+│   ├── terrains.js  pure data + height/colour functions for the 7 biomes
 │   ├── route.js     deterministic, validated 8-gate route + cache generator
 │   ├── Session.js   scoring, checkpoints, caches, style, stars, reset pose
 │   ├── CameraRig.js orbit showcase + chase/close/bonnet cameras
@@ -224,8 +260,12 @@ PROVENANCE.md        autonomous build provenance, verbatim initial prompt, stats
 - Chassis with quaternion orientation, diagonal inertia tensor, weight transfer and anti-roll bars;
 - Per-wheel raycast spring/damper suspension along the body up-axis, with per-axle travel;
 - Slip-angle lateral tyre model with a friction circle, longitudinal drive/brake sharing, handbrake grip loss on the rear axle, speed-sensitive steering;
-- RWD / 4×4 / 6×6 torque splits, low-range transfer case, deliberate hold-to-reverse logic;
-- Surface grip/drag, depth-based fluid drag (water & mud), lava hazard, chassis scrape contacts, aerodynamic drag, gentle mid-air attitude control and optional self-righting stability assist;
+- Per-rig torque band (`lowEnd`, `curvePower`), throttle response time constant and electronic rev limiter, so the 6×6/crawler pull hard from idle while the buggy and trophy truck trade low-end grunt for top speed;
+- Tall-gearing "bog zone" (`crawl`): on steep grades — or when deep mud loads the drivetrain — the Scout, Raptor and Apex lose drive down to a floor until they get rolling again (`recoverV`), while Bog Titan and Kraken keep pulling. A short linear `launch` assist gives quick rigs their clutch-dump starts without propping them up on long climbs;
+- RWD / 4×4 / 6×6 torque splits, loose or planted rear grip (`rearGrip`), low-range transfer case (Bog Titan ×2.3 torque, Kraken ×2.12, Scout ×1.15, Raptor/Apex none), deliberate hold-to-reverse logic;
+- Static collision world: trees, cacti, boulders, landmark rocks/trunks and 236 boundary boulders are real cylinder colliders resolved against three or four chassis circles (positional correction + normal/tangential impulse + yaw torque); a radial backstop sits just behind the visible boulder ring so nothing can leave the map;
+- Damage model: impact speed, obstacle hardness and suspension travel determine integrity loss; integrity below 48% reduces drive force; supply caches repair +18%; a wrecked rig receives a +5 s penalty and is patched to 55% at the last checkpoint;
+- Surface grip/drag, depth-based fluid drag (water & mud) applied **per submerged wheel** and not scaled by vehicle mass — so torquey trucks with big tyres plough through thick mud while light, fast rigs bog — plus lava hazard, chassis scrape contacts, aerodynamic drag, gentle mid-air attitude control and optional self-righting stability assist;
 - Terrain/puddle depth read from the same analytic height function used for rendering.
 
 Because the simulation, terrain, routing and game rules are pure JS modules, the entire gameplay loop runs under Node for automated tuning and regression testing.
@@ -249,8 +289,10 @@ Because the simulation, terrain, routing and game rules are pure JS modules, the
 ## Testing & verification
 
 ```bash
-npm test           # production build + Node simulation suite + 33-check browser E2E
-npm run test:sim   # pure Node: settling, handling metrics, 5×5 bot route runs, 5×4 route variants
+npm test           # production build + Node simulation suite + 41-check browser E2E
+npm run test:sim   # pure Node: settling, speed/launch/climb/turn differentiation, mud & hillclimb specialists,
+                   # collisions, damage & wreck, boundary backstop, collider clearance, 7×4 route variants and
+                   # 7×5 bot route runs with pace-ladder & truck-turf assertions
 npm run test:e2e   # browser suite against dist/ using installed Chrome (set CHROME_PATH if needed)
 npm run shots      # regenerate the screenshot gallery in screenshots/ (after npm run build)
 npm run trailer    # re-record the gameplay trailer with live audio; needs system ffmpeg and,
@@ -259,9 +301,9 @@ npm run trailer    # re-record the gameplay trailer with live audio; needs syste
 
 What is covered:
 
-- **Simulation (`tests/sim.mjs`)** — every rig settles on its tyres; flat-plane acceleration, braking, full-lock tilt and rollover checks; 5 biomes × 4 variants pass geometric/hazard/loop validation; a deterministic route-following bot completes every biome with every rig at fast and cautious skill settings.
-- **End-to-end (`tests/e2e.mjs`)** — boot, keyboard camp navigation, New Route regeneration, garage locks/selection/livery locks, all quality presets (mesh segments, shadows, bloom, SMAA, flora, particle counts), paused live world rebuild, start + audio unlock, keyboard driving, camera cycling, low range, pause/resume, recovery, rollover auto-recovery, 3-star finish/caches/results, Next Expedition, quit-to-camp, reload persistence, 6-star Apex + livery unlock, and zero console errors/warnings.
-- Verified locally on an Apple M5 Max (macOS, Chrome headless/Metal): 59–60 fps at 1440×900 in High across all 25 rig × biome combinations; world rebuilds in roughly 70–140 ms.
+- **Simulation (`tests/sim.mjs`)** — every rig settles on its tyres; flat-plane acceleration, braking, full-lock tilt and rollover checks; speed ladder (Kraken 51 < Bog 56 ≪ Scout 142 < Raptor 178 < Apex 185 km/h) and launch ladder (Apex 3.5 s < Raptor 4.3 s < Scout 5.2 s ≪ Bog/Kraken to 50); 36° hill-climb check (Bog Titan and Kraken climb, Dune Raptor fails) and turning-agility assertions; **terrain specialists**: 0.8 m mud wading speeds (Bog 20, Kraken 21, Scout 14, Apex 11, Raptor 8 km/h) and 31°/35° climbs (Bog 49 m / 44 m, Kraken 43 / 37 m vs Scout 7 m / 2 m and Apex 6 m / −3 m in 7 s from rest); tree and rock collisions stop the rig and cost integrity; damage → cache repair → wreck → patch-up flow; damaged-engine power loss; map-boundary backstop; collider-placement audit across all 28 terrain variants (trails and caches stay clear); 7 biomes × 4 variants pass geometric/hazard/wading/loop validation (steep routes must be ≥ 45% steep, mud routes ≥ 25% wading, starts/caches dry); a deterministic route-following bot (with low range, mud rocking and hill-charge techniques) completes every biome with every rig at fast and cautious skill settings, and the suite asserts the **pace ladder** (Bog Titan & Kraken are clearly slower than every quick rig on the five standard trails) and **truck turf** (both slow trucks beat every quick rig on Titan's Stair and Blackwater Slough).
+- **End-to-end (`tests/e2e.mjs`)** — 41 checks: boot, keyboard camp navigation, 7 terrain tiles, New Route regeneration, **Titan's Stair & Blackwater Slough load checks** (steep route profile, mud fluid, dry start, gates/caches above water), **direct mud-wading physics check (no hazard reset)**, garage selection & livery locks (5 rigs, 6 liveries, 5 trait badges), **Apex Predator selectable from a fresh save**, **five distinct engine voicings + live re-voicing of the running audio graph**, all quality presets (mesh segments, shadows, bloom, SMAA, flora, particle counts), paused live world rebuild, start + audio unlock, keyboard driving, camera cycling, low range, pause/resume, recovery, rollover auto-recovery, **solid-tree collision + integrity loss, wreck patch-up (+5 s / 55%)**, 3-star finish/caches/results (unlocks Sunset livery), Next Expedition, quit-to-camp, reload persistence, 6-star Sunburst unlock, and zero console errors/warnings.
+- Verified locally on an Apple M5 Max (macOS, Chrome headless/Metal): 59–60 fps at 1440×900 in High (35 rig × biome combinations covered by the sim; browser runs the full E2E loop) with roughly 500–720 active colliders per biome; world rebuilds in roughly 70–140 ms.
 
 ### Tuning the handling
 
@@ -277,15 +319,16 @@ The code is organised as data-driven registries so new content slots in without 
 
 ### Add a vehicle
 
-1. Add an entry to `VEHICLES` in `src/vehicles/vehicleData.js` with physics fields, `axles` (each expands to left/right wheels), stats, unlock threshold, visual palette, `lights` and `hoodCam`.
+1. Add an entry to `VEHICLES` in `src/vehicles/vehicleData.js` with physics fields (`crawl` bog zone / `launch` assist optional), `axles` (each expands to left/right wheels), stats, unlock threshold, visual palette, `lights` and `hoodCam`.
+   Add an engine voicing for it in `ENGINE_PROFILES` (`src/core/AudioEngine.js`) — oscillator types/multiples/gains, drive curve, filter, lumpiness LFO, whine, rumble and overrun-pop chance — otherwise it falls back to the Scout's voice.
 2. Either reuse an existing body builder (`pickup`, `buggy`, `truck6`, `crawler`, `trophy`) or add a new builder in `src/vehicles/VehicleModel.js` using the `Builder` kit (boxes, rounded boxes, cylinders, tubes, helical springs, profile extrusion, tunnel geometry, decals, lamp helper) and register it in `BUILDERS`.
 3. Add a livery if desired in `LIVERIES`. The garage, menu carousel, physics, HUD, results and tests pick it up automatically.
 
 ### Add a biome
 
-1. Add an entry to `src/game/terrains.js`: pure `height(x,z,ctx)` and `col(h,slope,x,z,ctx,out)` functions, palette, sky/lighting preset, fluid config, decor lists, route parameters, dust/weather, soundscape.
-2. Pick or add a ground detail style in `src/world/detailTextures.js` and tuning in `src/world/terrainMesh.js`; add backdrop colours and landmark kind in `src/world/decor.js` (`BACKDROP_STYLE`, `createLandmarks`).
-3. Run `npm run test:sim` — route validity across all four variants is verified automatically for every terrain in `TERRAINS`.
+1. Add an entry to `src/game/terrains.js`: pure `height(x,z,ctx)` and `col(h,slope,x,z,ctx,out)` functions, palette, sky/lighting preset, fluid config (`type: 'mud'` + `surface.waterGrip/waterDragLinear/waterDragQuad/waterDragScale` for wading terrain), decor lists, route parameters, dust/weather, soundscape. Optional route overrides: `hardSlope`/`softSlope`/`cpMaxSlope`, `preferSteep` + `steepBonus` (rewards steep routes — hillclimbs), `wade` + `wadeBonus` (lets the trail ford pools; checkpoints may sit in ankle-deep mud, start and caches stay dry).
+2. Pick or add a ground detail style in `src/world/detailTextures.js` and tuning in `src/world/terrainMesh.js`; add backdrop colours, boundary-rock config and landmark kind in `src/world/decor.js` (`BACKDROP_STYLE`, `createBoundary`, `createLandmarks`); add an ambience preset in `AudioEngine.setBiome`/`_scheduleAmbience`; add a terrain glyph in `src/ui/UI.js` (`terrainGlyph`).
+3. Run `npm run test:sim` — route validity across all four variants (geometry, hazards, wading limits, steep/mud route requirements) is verified automatically for every terrain in `TERRAINS`.
 
 ### Add a game mode or goal type
 
@@ -297,14 +340,14 @@ The code is organised as data-driven registries so new content slots in without 
 - Ghost replays and asynchronous leaderboards (seed + time + rig).
 - Daily/weekly seeded expeditions and biome mutators (night, storm, fog, heavy mud).
 - Photo mode with free camera, depth-of-field and HUD hiding; replay export.
-- Collidable props (rocks, trunks) and damage/wear model; tyre pressure & gearbox/clutch simulation.
-- Additional biomes (coastal dunes, autumn forest, salt flats), more rigs and livery editor.
+- Tyre pressure, gearbox/clutch simulation and deeper mud (ruts that fill with water).
+- More biome archetypes (coastal dunes, autumn forest, salt flats), more rigs (with their own engine profiles) and a livery editor.
 - Controller remapping, full touch-only UI flow, localization, PWA install/offline packaging.
 - Optional Tauri/Electron desktop build for native fullscreen distribution.
 
 ### Known limitations
 
-- This is a game-feel-first simulator: traction/stability assists are on by default, on-foot/character physics and static-object collision are intentionally out of scope.
+- This is a game-feel-first simulator: traction/stability assists are on by default and on-foot/character physics is out of scope. Trees, cacti, boulders, landmarks and the boundary ring collide with the car; small pebbles, grass/reed tufts, gate posts and the sandstone arch crown remain non-colliding scenery.
 - Touch and gamepad support are functional but secondary to keyboard + mouse.
 - "New Route" offers four curated deterministic variants per biome rather than infinite online seeds.
 - Audio requires one click/key press (browser autoplay policy) and is procedural rather than sample-based.

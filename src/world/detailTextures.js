@@ -34,6 +34,8 @@ const STYLES = {
   dune: { tint: [1.0, 0.95, 0.86], base: 0.88, range: 0.13, normal: 15, period: 8 },
   marsh: { tint: [0.92, 0.96, 0.82], base: 0.74, range: 0.30, normal: 11, period: 8 },
   basalt: { tint: [0.95, 0.9, 0.89], base: 0.76, range: 0.27, normal: 15, period: 8 },
+  granite: { tint: [0.97, 0.98, 1.0], base: 0.8, range: 0.24, normal: 12, period: 9 },
+  bog: { tint: [0.94, 0.95, 0.84], base: 0.72, range: 0.3, normal: 9, period: 8 },
 };
 
 export function getDetailTextures(renderer, kind, anisotropy = 4) {
@@ -85,6 +87,24 @@ export function getDetailTextures(renderer, kind, anisotropy = 4) {
         h = big * 0.55 + med * 0.35 + fine * 0.1;
         lum = 0.76 + big * 0.24 + (med - 0.5) * 0.16 + (fine - 0.5) * 0.08;
         dark = fleck;
+      } else if (kind === 'granite') {
+        // Crystalline granite: speckled grain, faint strata and hairline cracks.
+        const grain = fbmTile(u, v, 20, 4, 73);
+        const speck = vnoiseTile(u, v, 120, 79);
+        const crack = Math.max(0, 1 - Math.abs(fbmTile(u, v, 5, 2, 83) * 2 - 1) * 12);
+        const strata = 0.5 + 0.5 * Math.sin(TAU * (v * 4 + fbmTile(u, v, 3, 3, 87) * 0.5));
+        h = grain * 0.6 + speck * 0.22 + strata * 0.18 - crack * 0.2;
+        lum = 0.84 + (grain - 0.5) * 0.18 + (speck - 0.5) * 0.16 + (strata - 0.5) * 0.05;
+        dark = 1 - crack * 0.2;
+      } else if (kind === 'bog') {
+        // Wet black gumbo: soft churned lumps with occasional glints.
+        const big = fbmTile(u, v, 4, 4, 91);
+        const med = fbmTile(u, v, 12, 3, 93);
+        const fine = vnoiseTile(u, v, 100, 97);
+        const glint = hash2(x, y, 13) > 0.975 ? 1.3 : 1;
+        h = big * 0.5 + med * 0.34 + fine * 0.16;
+        lum = 0.72 + big * 0.22 + (med - 0.5) * 0.18 + (fine - 0.5) * 0.1;
+        dark = glint;
       } else {
         // alpine grass / loam
         const big = fbmTile(u, v, 6, 4, 11);
