@@ -117,15 +117,18 @@ const PINE = {
     exposure: 1.16, fogColor: '#c3d3dd', fogDensity: 0.0030,
     clouds: { cover: 0.34, sharpness: 0.55, speed: 0.008, scale: 1.0, light: '#fff4e4', shadow: '#8fa4bf' },
     stars: 0, envIntensity: 0.85, headlights: 0.35,
+    grade: { sat: 1.08, contrast: 1.04, tint: [1.0, 1.01, 0.99], lift: [0.0, 0.004, 0.008] },
   },
   decor: {
     trees: { kind: 'pine', count: 360, minH: 4.2, maxH: 36, minSlope: 0, maxSlope: 0.72, scale: [0.75, 1.65], colors: ['#274630', '#34583a', '#3f6642', '#4a7046'] },
     rocks: { kind: 'rock', count: 150, minSlope: 0.05, maxSlope: 0.8, scale: [0.35, 1.9], colors: ['#7b8186', '#646b70', '#8b8f8f'] },
     ground: { kind: 'tuft', count: 4200, maxSlope: 0.45, scale: [0.55, 1.25], colors: ['#5d7838', '#738d44', '#89964c', '#4c6a36'] },
+    ground2: { kind: 'flower', count: 950, maxSlope: 0.34, scale: [0.85, 1.45], colors: ['#fff4df', '#ffe27a', '#e6c9ff', '#ffd3dc', '#ffffff'] },
     landmarks: ['cairn'],
   },
   route: { startAngle: -2.25, baseRadius: 84, wobble: 6, cpCount: 7, minClear: 1.0, avgSilver: 9.15, avgGold: 11.65, extraTime: 7 },
   weather: 'motes', dust: { color: '#b7a686', alpha: 0.32, size: 1.0, tracks: '#3d3226' },
+  mist: { count: 26, color: '#e2ebef', opacity: 0.16, size: [16, 34], lift: [1.0, 3.4] },
   soundscape: 'alpine',
 };
 
@@ -193,15 +196,18 @@ const CANYON = {
     exposure: 1.14, fogColor: '#edc49d', fogDensity: 0.0029,
     clouds: { cover: 0.28, sharpness: 0.6, speed: 0.006, scale: 1.15, light: '#ffe5c6', shadow: '#98687a' },
     stars: 0, envIntensity: 0.82, headlights: 0.5,
+    grade: { sat: 1.1, contrast: 1.05, tint: [1.02, 1.0, 0.97], lift: [0.012, 0.004, -0.004] },
   },
   decor: {
     trees: { kind: 'cactus', count: 150, minH: 7.5, maxH: 23, minSlope: 0, maxSlope: 0.34, scale: [0.7, 1.5], colors: ['#4e7040', '#5c7c47', '#44633a'] },
     rocks: { kind: 'sandstone', count: 170, minSlope: 0.02, maxSlope: 0.9, scale: [0.45, 2.6], colors: ['#b4603c', '#9e4b2e', '#c77b4d', '#8a3f2a'] },
     ground: { kind: 'drybush', count: 2200, maxSlope: 0.35, scale: [0.5, 1.1], colors: ['#8a7a4c', '#9b8a58', '#6f7a4a', '#7c6a45'] },
+    ground2: { kind: 'pebble', count: 520, maxSlope: 0.62, scale: [0.07, 0.22], colors: ['#b98a62', '#a47753', '#c99d75', '#8d684c'] },
     landmarks: ['arch'],
   },
   route: { startAngle: 0.55, baseRadius: 82, wobble: 8, cpCount: 7, minClear: 0.6, avgSilver: 8.75, avgGold: 11.1, extraTime: 7 },
   weather: 'dust', dust: { color: '#d8a676', alpha: 0.42, size: 1.1, tracks: '#6a3f2a' },
+  mist: { count: 18, color: '#f1d3ae', opacity: 0.1, size: [18, 36], lift: [1.5, 4.5] },
   soundscape: 'desert',
 };
 
@@ -264,15 +270,18 @@ const DUNE = {
     exposure: 1.07, fogColor: '#eedcbe', fogDensity: 0.0024,
     clouds: { cover: 0.18, sharpness: 0.65, speed: 0.007, scale: 1.25, light: '#ffffff', shadow: '#aebfd5' },
     stars: 0, envIntensity: 0.95, headlights: 0.0,
+    grade: { sat: 1.08, contrast: 1.04, tint: [1.015, 1.0, 0.98], lift: [0.006, 0.002, -0.002] },
   },
   decor: {
     trees: { kind: 'drybush', count: 110, minH: 8, maxH: 26, minSlope: 0, maxSlope: 0.3, scale: [0.7, 1.5], colors: ['#7c7a4b', '#8f8552', '#6a6d44'] },
     rocks: { kind: 'sandstone', count: 130, minSlope: 0.05, maxSlope: 0.85, scale: [0.5, 3.2], colors: ['#c08a5c', '#ad7248', '#d39b68', '#9a623f'] },
     ground: { kind: 'drybush', count: 900, maxSlope: 0.3, scale: [0.4, 0.9], colors: ['#9a8754', '#ac9962', '#877547'] },
+    ground2: { kind: 'pebble', count: 320, maxSlope: 0.5, scale: [0.06, 0.16], colors: ['#c9a06a', '#b78a57', '#dbb682'] },
     landmarks: ['arch'],
   },
   route: { startAngle: -1.1, baseRadius: 82, wobble: 9, cpCount: 7, minClear: 0.6, avgSilver: 8.0, avgGold: 9.8, extraTime: 7 },
   weather: 'sand', dust: { color: '#efd7a9', alpha: 0.45, size: 1.25, tracks: '#9c703f' },
+  mist: { count: 14, color: '#f5e6c8', opacity: 0.11, size: [20, 40], lift: [1.5, 4.0] },
   soundscape: 'dunes',
 };
 
@@ -336,15 +345,18 @@ const MIREFEN = {
     exposure: 1.16, fogColor: '#b6c1b4', fogDensity: 0.0052,
     clouds: { cover: 0.86, sharpness: 0.42, speed: 0.005, scale: 1.05, light: '#e6e7db', shadow: '#65736d' },
     stars: 0, envIntensity: 0.65, headlights: 0.85,
+    grade: { sat: 0.98, contrast: 1.04, tint: [0.99, 1.01, 0.99], lift: [-0.004, 0.004, 0.006] },
   },
   decor: {
     trees: { kind: 'cypress', count: 230, minH: 3.85, maxH: 18, minSlope: 0, maxSlope: 0.5, scale: [0.75, 1.6], colors: ['#2d4029', '#3a4f31', '#465a36', '#31452c'] },
     rocks: { kind: 'mossrock', count: 90, minSlope: 0.03, maxSlope: 0.7, scale: [0.35, 1.5], colors: ['#555b50', '#4a5048', '#5f6555'] },
     ground: { kind: 'reed', count: 5200, maxSlope: 0.32, scale: [0.6, 1.35], colors: ['#87864c', '#9c9457', '#6f7742', '#777d45'] },
+    ground2: { kind: 'flower', count: 430, maxSlope: 0.25, scale: [0.8, 1.2], colors: ['#f3e9ff', '#ffd9e6', '#fff3c4'] },
     landmarks: ['stumps'],
   },
   route: { startAngle: 2.35, baseRadius: 81, wobble: 8, cpCount: 7, minClear: 0.45, avgSilver: 8.8, avgGold: 10.9, extraTime: 7 },
   weather: 'rain', dust: { color: '#8f876f', alpha: 0.34, size: 1.1, tracks: '#18140d' },
+  mist: { count: 48, color: '#d3dccd', opacity: 0.22, size: [16, 38], lift: [0.8, 3.6] },
   soundscape: 'swamp',
 };
 
@@ -408,15 +420,18 @@ const CINDER = {
     exposure: 1.28, fogColor: '#57384a', fogDensity: 0.0038,
     clouds: { cover: 0.5, sharpness: 0.58, speed: 0.009, scale: 1.0, light: '#ff9a60', shadow: '#241c33' },
     stars: 1.0, envIntensity: 0.9, headlights: 1.25,
+    grade: { sat: 1.1, contrast: 1.06, tint: [1.02, 0.99, 0.99], lift: [0.012, 0.0, 0.01] },
   },
   decor: {
     trees: { kind: 'charred', count: 90, minH: 5, maxH: 28, minSlope: 0, maxSlope: 0.45, scale: [0.7, 1.5], colors: ['#1a1719', '#242022', '#2c2526'] },
     rocks: { kind: 'basalt', count: 150, minSlope: 0.02, maxSlope: 0.95, scale: [0.55, 1.8], colors: ['#3d3639', '#4a4144', '#594845', '#332f33'] },
     ground: { kind: 'charredtuft', count: 1000, maxSlope: 0.4, scale: [0.4, 1.0], colors: ['#2e2a2b', '#3f3633', '#4a3b33'] },
+    ground2: { kind: 'pebble', count: 420, maxSlope: 0.62, scale: [0.07, 0.2], colors: ['#3a3336', '#4b4144', '#2d2a2c'] },
     landmarks: ['columns', 'vent'],
   },
   route: { startAngle: -2.6, baseRadius: 84, wobble: 6, cpCount: 7, minClear: 1.2, avgSilver: 9.1, avgGold: 11.3, extraTime: 7 },
   weather: 'embers', dust: { color: '#8d8079', alpha: 0.36, size: 1.1, tracks: '#131012' },
+  mist: { count: 26, color: '#7a4f4c', opacity: 0.2, size: [18, 40], lift: [1.5, 5.0] },
   soundscape: 'volcano',
 };
 
@@ -490,11 +505,13 @@ const STAIR = {
     exposure: 1.12, fogColor: '#cfdbe6', fogDensity: 0.0026,
     clouds: { cover: 0.25, sharpness: 0.6, speed: 0.009, scale: 1.05, light: '#fff6ea', shadow: '#8a9db8' },
     stars: 0, envIntensity: 0.9, headlights: 0.3,
+    grade: { sat: 1.04, contrast: 1.055, tint: [0.99, 1.005, 1.02], lift: [0.0, 0.004, 0.012] },
   },
   decor: {
     trees: { kind: 'pine', count: 130, minH: 6, maxH: 70, minSlope: 0, maxSlope: 0.5, scale: [0.6, 1.25], colors: ['#274630', '#34583a', '#3f6642', '#4a7046'] },
     rocks: { kind: 'rock', count: 170, minSlope: 0.05, maxSlope: 0.9, scale: [0.45, 2.2], colors: ['#8b8e90', '#767a7e', '#9a9c9c', '#656a70'] },
     ground: { kind: 'tuft', count: 1900, maxSlope: 0.32, scale: [0.5, 1.1], colors: ['#5d7838', '#738d44', '#89964c', '#6c7d46'] },
+    ground2: { kind: 'flower', count: 430, maxSlope: 0.3, scale: [0.8, 1.3], colors: ['#fff8ea', '#ffe88f', '#d9c8ff'] },
     landmarks: ['cairn'],
   },
   route: {
@@ -503,6 +520,7 @@ const STAIR = {
     avgSilver: 10.0, avgGold: 13.0, extraTime: 8,
   },
   weather: 'motes', dust: { color: '#b9b5aa', alpha: 0.3, size: 1.0, tracks: '#4d4943' },
+  mist: { count: 26, color: '#eef3f8', opacity: 0.15, size: [18, 40], lift: [1.0, 4.5] },
   soundscape: 'summit',
 };
 
@@ -573,11 +591,13 @@ const SLOUGH = {
     exposure: 1.18, fogColor: '#8d7d76', fogDensity: 0.0046,
     clouds: { cover: 0.82, sharpness: 0.42, speed: 0.006, scale: 1.1, light: '#e9b98d', shadow: '#3d3848' },
     stars: 0.15, envIntensity: 0.65, headlights: 1.15,
+    grade: { sat: 1.03, contrast: 1.045, tint: [1.015, 0.995, 0.975], lift: [0.008, 0.003, 0.008] },
   },
   decor: {
     trees: { kind: 'cypress', count: 210, minH: 3.65, maxH: 20, minSlope: 0, maxSlope: 0.45, scale: [0.7, 1.5], colors: ['#2c3d28', '#38492f', '#434f33', '#2f4229'] },
     rocks: { kind: 'mossrock', count: 85, minSlope: 0.03, maxSlope: 0.65, scale: [0.35, 1.3], colors: ['#53584d', '#484d45', '#5c6152'] },
     ground: { kind: 'reed', count: 6200, maxSlope: 0.3, scale: [0.6, 1.4], colors: ['#8f8a50', '#a69b5c', '#747a44', '#7d7b48'] },
+    ground2: { kind: 'flower', count: 260, maxSlope: 0.25, scale: [0.8, 1.2], colors: ['#fff2c8', '#ffd7e2'] },
     landmarks: ['stumps'],
   },
   route: {
@@ -585,6 +605,7 @@ const SLOUGH = {
     avgSilver: 6.3, avgGold: 7.7, extraTime: 8,
   },
   weather: 'rain', dust: { color: '#8d846d', alpha: 0.34, size: 1.1, tracks: '#14110b' },
+  mist: { count: 46, color: '#d8c3a6', opacity: 0.2, size: [16, 38], lift: [0.7, 3.2] },
   soundscape: 'slough',
 };
 

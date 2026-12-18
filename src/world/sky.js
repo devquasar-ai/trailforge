@@ -40,10 +40,21 @@ void main() {
   col = mix(col, uZenith, smoothstep(0.10, 0.78, h));
   if (h < 0.0) col = mix(uHorizon, uFogColor, clamp(-h * 5.0, 0.0, 1.0));
 
+  // Soft horizon haze melts the sky into the fog colour above distant ridges.
+  float haze = exp(-max(h, 0.0) * 11.0);
+  col = mix(col, uFogColor, haze * 0.26);
+
   // Sun disc + atmospheric glow.
   float sd = max(dot(dir, uSunDir), 0.0);
   float sunDisc = smoothstep(0.99955, 0.99985, sd);
   col += uSunColor * (sunDisc * 14.0 + pow(sd, 180.0) * 1.6 + pow(sd, 14.0) * 0.32 + pow(sd, 3.0) * 0.10);
+
+  // Faint crepuscular rays fanning around the sun.
+  if (dir.y > -0.05) {
+    float az = atan(dir.x, dir.z);
+    float rayN = vnoise(vec2(az * 7.0 + 3.0, 1.3 + dir.y * 2.0)) * 0.6 + vnoise(vec2(az * 19.0 - 4.0, 7.1)) * 0.4;
+    col += uSunColor * rayN * rayN * (pow(sd, 5.0) * 0.20 + pow(sd, 26.0) * 0.30);
+  }
 
   // Clouds projected on an imaginary dome plane.
   float cloudMix = 0.0;
@@ -62,6 +73,11 @@ void main() {
     cloudCol += uSunColor * (pow(sd, 6.0) * 0.25 + pow(sd, 40.0) * 0.5) * (1.0 - lit * 0.5);
     cloudMix = mask * mix(0.82, 0.97, uCloudCover);
     col = mix(col, cloudCol, cloudMix);
+    // High, stretched cirrus streaks add depth above the main cloud deck.
+    vec2 cp = p * vec2(0.5, 1.35) + vec2(6.3, uTime * uCloudSpeed * 0.25);
+    float cir = fbm(cp * 0.9 + 2.0);
+    float cirrus = smoothstep(0.52, 0.86, cir) * (0.35 + 0.55 * uCloudCover) * smoothstep(0.02, 0.22, dir.y);
+    col = mix(col, uCloudLight, cirrus * 0.42 * (1.0 - cloudMix));
   }
 
   // Stars (dusk / night biomes).

@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.2.0 — visual pass (branch `v1.2-visuals`)
+
+Polish pass on top of v1.1, focused purely on visuals (no gameplay/physics changes; sim balance untouched).
+
+### Added
+- **Showcase depth-of-field** via three's `BokehPass`: enabled only in camp/garage when post-processing is on, auto-focused on the rig; automatically off while driving.
+- **Mist / haze layer** (`src/world/Mist.js`): one instanced draw call of drifting, camera-facing soft billboards per biome (thick bog mist in Mirefen, dusk haze in Slough, dawn wisps in Pine, spindrift on Stair, dust haze in Canyon & Dune, volcanic haze in Cinder). Configurable per biome via `def.mist`.
+- **Wildflowers & pebbles**: second ground-cover scatter (`def.decor.ground2`, new `flower` and `pebble` geometries) — wildflowers on Pine/Stair/Mire/Slough, pebbles on Canyon/Dune/Cinder.
+- **Rain ripple rings** on water/mud surfaces in rainy biomes (new `uRain` uniform in the fluid shader).
+- **Contact shadow** under the rig: procedural soft AO blob aligned to the terrain normal/yaw, fades with air height, sits on the water surface in pools.
+- **Per-biome colour grade** (`def.sky.grade`: saturation, contrast, tint, lift) applied in the grade pass.
+- **E2E checks** for the visual pass (mist count, DOF on in camp / off in gameplay, wildflowers, contact shadow, grade) — now 43 browser checks.
+
+### Changed
+- **Pine trees**: eight staggered bough tiers with ragged jammed skirt vertices (replacing six clean cones).
+- **Cypress trees**: fuller six-lobe jittered canopy plus extra moss strands.
+- **Sky shader**: high cirrus layer, horizon haze band, faint crepuscular rays around the sun.
+- **Terrain material**: macro brightness/hue variation breaks up detail-map tiling.
+- README/CHANGELOG/docs and the screenshot gallery refreshed for the new look.
+
 ## v1.1.0 — update branch `v1.1-rigs-sounds-territory`
 
 Follow-up improvements requested by the owner (with feedback from a friend): more colourful rigs whose handling you can actually feel; solid trees/rocks and a natural map boundary; vehicle damage the player must preserve; the 6×6 must be slow but the strongest climber; everyone selectable (Apex Predator too); a distinct engine sound per rig; and levels where the slow trucks thrive — a steep hillclimb and a mud pit.

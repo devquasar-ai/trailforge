@@ -96,6 +96,27 @@ export function buildTerrainMesh(field, route, def, segments, renderer) {
     dithering: true,
   });
 
+  // Macro colour variation breaks up visible detail-map tiling and gently drifts
+  // the hue between warmer/drier and cooler/lusher patches across the biome.
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vTerrXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrXZ = position.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vTerrXZ;
+        float tHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), f.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+        float tFbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * tNoise(p); p = p * 2.03 + vec2(13.1, 7.7); a *= 0.5; } return s; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float tMacro = tFbm(vTerrXZ * 0.032);
+        float tHue = tFbm(vTerrXZ * 0.09 + 31.0);
+        diffuseColor.rgb *= 0.84 + 0.30 * tMacro + 0.08 * (tHue - 0.5);
+        diffuseColor.rgb *= mix(vec3(1.045, 1.0, 0.94), vec3(0.955, 1.0, 1.05), smoothstep(0.34, 0.70, tHue));
+      `);
+  };
+  mat.customProgramCacheKey = () => 'tf-terrain-macro-1';
+
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.castShadow = false;

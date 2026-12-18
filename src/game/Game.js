@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 
 import { SaveStore } from '../core/SaveStore.js';
 import { Input } from '../core/Input.js';
@@ -29,6 +30,8 @@ const GradeShader = {
     uGrain: { value: 0.028 },
     uSaturation: { value: 1.06 },
     uContrast: { value: 1.035 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uLift: { value: new THREE.Vector3(0, 0, 0) },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -38,6 +41,7 @@ const GradeShader = {
     precision highp float;
     uniform sampler2D tDiffuse;
     uniform float uTime, uVignette, uGrain, uSaturation, uContrast;
+    uniform vec3 uTint, uLift;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main() {
@@ -45,9 +49,11 @@ const GradeShader = {
       float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
       c.rgb = mix(vec3(l), c.rgb, uSaturation);
       c.rgb = (c.rgb - 0.5) * uContrast + 0.5;
-      // Subtle warm highlights / cool shadows.
+      c.rgb *= uTint;
+      // Subtle warm highlights / cool shadows, plus the per-biome lift.
       c.rgb += vec3(0.012, 0.006, -0.006) * smoothstep(0.35, 1.0, l);
       c.rgb += vec3(-0.006, 0.0, 0.01) * (1.0 - smoothstep(0.0, 0.45, l));
+      c.rgb += uLift;
       float d = distance(vUv, vec2(0.5));
       float vig = 1.0 - smoothstep(0.35, 0.92, d) * uVignette;
       c.rgb *= vig;
@@ -132,6 +138,64 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(46, this.w / this.h, 0.12, 1600);
     this.camera.position.set(0, 10, 20);
     this.scene.add(this.camera);
+    this._initContactShadow();
+  }
+
+  // Soft procedural ambient-occlusion blob that sits under the rig. It grounds
+  // the vehicle in overcast light (and in showcase shots) where the sun shadow is faint.
+  _initContactShadow() {
+    const S = 64;
+    const data = new Uint8Array(S * S * 4);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const dx = ((x + 0.5) / S) * 2 - 1, dy = ((y + 0.5) / S) * 2 - 1;
+        const d = Math.sqrt(dx * dx + dy * dy * 1.1);
+        const a = Math.pow(clamp01(1 - d), 1.55);
+        const i = (y * S + x) * 4;
+        data[i] = 0; data[i + 1] = 0; data[i + 2] = 0; data[i + 3] = Math.round(a * 255);
+      }
+    }
+    const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+    tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, opacity: 0.5, depthWrite: false, fog: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    this._contactShadow = new THREE.Mesh(geo, mat);
+    this._contactShadow.name = 'contact-shadow';
+    this._contactShadow.frustumCulled = false;
+    this._contactShadow.renderOrder = 1;
+    this._contactShadow.visible = false;
+    this.scene.add(this._contactShadow);
+    this._cs = { sample: {}, n: new THREE.Vector3(), qn: new THREE.Quaternion(), qy: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0) };
+  }
+
+  _updateContactShadow() {
+    const cs = this._contactShadow, ph = this.physics, world = this.world;
+    if (!cs || !ph || !world) return;
+    const spec = ph.spec, field = world.field, fluid = world.def.fluid;
+    const c = this._cs;
+    field.sample(ph.pos.x, ph.pos.z, 0.8, c.sample);
+    const g = c.sample;
+    const inBasin = fluid && g.h < fluid.level - 0.04;
+    const yBase = inBasin ? fluid.level : g.h;
+    const rest = (spec.mountY ?? 0.3) + 0.42;
+    const air = Math.max(0, ph.pos.y - yBase - rest);
+    const airK = clamp01(1 - air / 3.2);
+    if (inBasin) c.n.set(0, 1, 0); else c.n.set(g.nx, g.ny, g.nz);
+    const yaw = Math.atan2(2 * (ph.quat.w * ph.quat.y + ph.quat.x * ph.quat.z), 1 - 2 * (ph.quat.y * ph.quat.y + ph.quat.x * ph.quat.x));
+    c.qn.setFromUnitVectors(c.up, c.n);
+    c.qy.setFromAxisAngle(c.up, yaw);
+    cs.quaternion.copy(c.qn).multiply(c.qy);
+    cs.position.set(ph.pos.x + c.n.x * 0.06, yBase + 0.06 * (inBasin ? 1 : c.n.y), ph.pos.z + c.n.z * 0.06);
+    const w = (spec.inertia?.width ?? 2) * 1.34, l = (spec.inertia?.length ?? 3.6) * 1.2 + 0.2;
+    const grow = 1 + air * 0.07;
+    cs.scale.set(w * grow, 1, l * grow);
+    cs.material.opacity = 0.52 * airK * (this.world.def.sky.headlights > 0.9 ? 0.72 : 1);
+    cs.visible = airK > 0.02;
   }
 
   _initPost() {
@@ -142,7 +206,11 @@ export class Game {
     this.outputPass = new OutputPass();
     this.gradePass = new ShaderPass(GradeShader);
     this.smaaPass = new SMAAPass();
+    // Shallow depth of field, used only for the camp / garage hero shots.
+    this.bokehPass = new BokehPass(this.scene, this.camera, { focus: 10, aperture: 0.0007, maxblur: 0.01 });
+    this.bokehPass.enabled = false;
     this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.bokehPass);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(this.outputPass);
     this.composer.addPass(this.gradePass);
@@ -217,6 +285,7 @@ export class Game {
     const t0 = performance.now();
     this.world = new World({ scene: this.scene, renderer: this.renderer, def, variant, settings: this.store.settings });
     this.world.applyViewDistance(this.store.settings.viewDistance);
+    this._applyGrade(def);
     this.audio.setBiome(def.soundscape);
     this.audio.setDriving(false);
     this.rig.orbit.yaw = this.rig.frontQuarterYaw(this.world.route.start.yaw);
@@ -895,15 +964,35 @@ export class Game {
       this.world.routeVisuals.update(dt, this.world.elapsed, this._routeState());
       this.audio.update(dt, null);
     }
+    this._updateContactShadow();
     this._render();
     if ((this.state === 'playing' || this.state === 'results' || this.state === 'paused') && this.ui) {
       this.ui.updateHud(this, dt);
     }
   }
 
+  _applyGrade(def) {
+    const g = def?.sky?.grade || {};
+    const u = this.gradePass.uniforms;
+    u.uSaturation.value = g.sat ?? 1.06;
+    u.uContrast.value = g.contrast ?? 1.035;
+    if (g.tint) u.uTint.value.set(g.tint[0], g.tint[1], g.tint[2]); else u.uTint.value.set(1, 1, 1);
+    if (g.lift) u.uLift.value.set(g.lift[0], g.lift[1], g.lift[2]); else u.uLift.value.set(0, 0, 0);
+  }
+
   _render() {
     if (!this.world) return;
     this.gradePass.uniforms.uTime.value = this.elapsed;
+    // Depth of field for the camp & garage showcase (never while driving).
+    const dof = this.store.settings.postprocess && this.state === 'menu' && this.model;
+    this.bokehPass.enabled = !!dof;
+    if (dof) {
+      const garage = this.ui?.modal === 'garage';
+      const b = this.bokehPass.uniforms;
+      b.focus.value = Math.max(3.5, this.camera.position.distanceTo(this.rig.smoothLook));
+      b.aperture.value = garage ? 0.0008 : 0.0005;
+      b.maxblur.value = garage ? 0.0115 : 0.0078;
+    }
     if (this.store.settings.postprocess) {
       this.composer.render();
     } else {
@@ -967,6 +1056,7 @@ export class Game {
 
   dispose() {
     cancelAnimationFrame(this._raf);
+    if (this._contactShadow) { this._contactShadow.removeFromParent(); this._contactShadow.geometry.dispose(); this._contactShadow.material.map?.dispose(); this._contactShadow.material.dispose(); }
     this._disposeVehicle();
     if (this.world) { this.world.dispose(); this.world = null; }
     this.composer?.dispose?.();

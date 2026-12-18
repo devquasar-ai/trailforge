@@ -45,25 +45,57 @@ function addVertexGradient(geo, low = 0.7, high = 1.05) {
   return geo;
 }
 
+function jitterVerts(geo, amt, seed = 1) {
+  const p = geo.attributes.position;
+  for (let k = 0; k < p.count; k++) {
+    const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
+    const h1 = hash3(Math.round(x * 53), Math.round(y * 53), Math.round(z * 53), seed);
+    const h2 = hash3(Math.round(x * 53) + 7, Math.round(y * 53) - 3, Math.round(z * 53) + 11, seed + 2);
+    p.setXYZ(k, x + (h1 - 0.5) * amt, y + (h2 - 0.5) * amt * 0.7, z + (h1 + h2 - 1) * amt * 0.5);
+  }
+  return geo;
+}
+
+function tintGeo(geo, r, gcol, b) {
+  const n = geo.attributes.position.count;
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { c[i * 3] = r; c[i * 3 + 1] = gcol; c[i * 3 + 2] = b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return geo;
+}
+
 // ── Geometry kit (built once, reused by every terrain) ───────────────────────
 function buildGeos() {
   if (_geoCache) return _geoCache;
   const g = {};
 
-  // --- Pine tree ---
+  // --- Pine tree: staggered, wind-bitten bough tiers on a tapered trunk ---
   {
-    const trunk = new THREE.CylinderGeometry(0.11, 0.23, 3.2, 7);
-    trunk.translate(0, 1.5, 0);
-    const cones = [
-      xform(new THREE.ConeGeometry(1.42, 1.9, 9), { pos: [0, 2.7, 0] }),
-      xform(new THREE.ConeGeometry(1.22, 1.85, 9), { pos: [0.05, 3.72, -0.04], rot: [0, 0.35, 0] }),
-      xform(new THREE.ConeGeometry(1.0, 1.75, 8), { pos: [-0.04, 4.72, 0.04], rot: [0, -0.25, 0] }),
-      xform(new THREE.ConeGeometry(0.76, 1.65, 8), { pos: [0.03, 5.72, -0.02], rot: [0, 0.4, 0] }),
-      xform(new THREE.ConeGeometry(0.5, 1.55, 7), { pos: [0, 6.7, 0] }),
-      xform(new THREE.ConeGeometry(0.28, 1.35, 6), { pos: [0, 7.6, 0] }),
+    const trunk = new THREE.CylinderGeometry(0.1, 0.24, 3.4, 7);
+    trunk.translate(0, 1.55, 0);
+    const tiers = [
+      [1.58, 1.42, 2.28, 0.1, 1.0], [1.44, 1.62, 3.02, 0.55, 0.94],
+      [1.26, 1.64, 3.86, 1.2, 1.05], [1.06, 1.6, 4.72, 0.3, 0.92],
+      [0.86, 1.55, 5.58, 1.7, 1.04], [0.64, 1.48, 6.42, 0.8, 1.0],
+      [0.42, 1.4, 7.2, 1.4, 1.0], [0.24, 1.2, 7.95, 0.5, 1.0],
     ];
+    const cones = tiers.map(([r, h, y, yaw, sq], i) => {
+      const c = new THREE.ConeGeometry(r, h, 9, 1);
+      // Jam each skirt vertex in/out so the boughs read as ragged branches, not clean cones.
+      const p = c.attributes.position;
+      for (let k = 0; k < p.count; k++) {
+        const x = p.getX(k), yy = p.getY(k), z = p.getZ(k);
+        if (Math.hypot(x, z) > 0.01) {
+          const hsh = hash3(Math.round(x * 37), Math.round(yy * 37), Math.round(z * 37) + i * 7, 3);
+          const f = 0.82 + 0.36 * hsh;
+          p.setXYZ(k, x * f, yy + (hsh - 0.5) * h * 0.14, z * f);
+        }
+      }
+      c.computeVertexNormals();
+      return xform(c, { pos: [0, y, 0], rot: [0, yaw, 0], scale: [sq, 1, 1] });
+    });
     const foliage = mergeParts(cones, false);
-    addVertexGradient(foliage, 0.62, 1.1);
+    addVertexGradient(foliage, 0.58, 1.08);
     g.pine = { trunk, foliage };
   }
 
@@ -78,11 +110,13 @@ function buildGeos() {
     ];
     const trunk = mergeParts(trunkParts, false);
     const blobs = [
-      xform(new THREE.IcosahedronGeometry(1.55, 1), { pos: [0.1, 4.5, 0], scale: [1.25, 0.82, 1.15] }),
-      xform(new THREE.IcosahedronGeometry(1.15, 1), { pos: [1.0, 5.25, 0.3], scale: [1.1, 0.78, 1.0] }),
-      xform(new THREE.IcosahedronGeometry(1.05, 1), { pos: [-0.9, 5.05, -0.25], scale: [1.05, 0.8, 1.1] }),
-      xform(new THREE.IcosahedronGeometry(0.95, 1), { pos: [0.2, 5.55, -0.2], scale: [1.0, 0.75, 1.0] }),
-    ];
+      xform(new THREE.IcosahedronGeometry(1.62, 1), { pos: [0.1, 4.45, 0], scale: [1.3, 0.8, 1.18] }),
+      xform(new THREE.IcosahedronGeometry(1.22, 1), { pos: [1.06, 4.95, 0.3], scale: [1.1, 0.78, 1.02] }),
+      xform(new THREE.IcosahedronGeometry(1.12, 1), { pos: [-0.96, 4.8, -0.25], scale: [1.06, 0.8, 1.12] }),
+      xform(new THREE.IcosahedronGeometry(1.0, 1), { pos: [0.2, 5.55, -0.2], scale: [1.02, 0.78, 1.0] }),
+      xform(new THREE.IcosahedronGeometry(0.95, 1), { pos: [-0.35, 5.15, 0.85], scale: [1.2, 0.62, 0.95] }),
+      xform(new THREE.IcosahedronGeometry(0.85, 1), { pos: [0.55, 4.25, -0.9], scale: [1.05, 0.66, 1.0] }),
+    ].map((geo, i) => jitterVerts(geo, 0.26, 11 + i * 3));
     // Hanging Spanish moss strands.
     const moss = [
       [1.45, 4.0, 0.5, 1.5], [-1.3, 3.95, 0.4, 1.25], [0.65, 3.85, -1.0, 1.35], [-0.5, 4.0, 1.1, 1.1], [1.15, 4.2, -0.7, 1.0],
@@ -204,6 +238,26 @@ function buildGeos() {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     return geo;
   }
+  // --- Wildflowers: thin stems topped with tiny bright blossoms (instance-tinted) ---
+  {
+    const parts = [];
+    const rngF = mulberry32(771);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + rngF() * 0.9;
+      const r = 0.05 + rngF() * 0.24;
+      const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
+      const h = 0.26 + rngF() * 0.24;
+      const stem = new THREE.CylinderGeometry(0.012, 0.017, h, 4);
+      stem.translate(bx, h * 0.5, bz);
+      parts.push(tintGeo(stem, 0.4, 0.55, 0.28));
+      const head = new THREE.OctahedronGeometry(0.055 + rngF() * 0.035, 0);
+      head.scale(1, 0.62, 1);
+      head.translate(bx, h + 0.02, bz);
+      parts.push(tintGeo(head, 1.0, 0.98, 0.94));
+    }
+    g.flower = mergeParts(parts, false);
+  }
+  g.pebble = lumpyRock(0, 5, 1.0, 0.55, 0.86);
   g.tuft = bladesGeometry(7, 0.62, 0.34, 0.045, 0.7, 101);
   g.reed = bladesGeometry(7, 1.45, 0.3, 0.032, 0.45, 202);
   g.drybush = g.drybush; // (tree-level handled above)
@@ -392,37 +446,57 @@ export function createDecor(field, route, def, density = 1, seedOverride = null,
   }
 
   // ── Ground cover ─────────────────────────────────────────────────────────
-  const gcfg = dec.ground;
-  const groundItems = [];
-  const groundTarget = Math.round(gcfg.count * density);
-  for (let attempt = 0; attempt < groundTarget * 9 && groundItems.length < groundTarget; attempt++) {
-    // Disc sampling concentrated inside the playable bowl.
-    const a = rng() * Math.PI * 2;
-    const rad = Math.sqrt(rng()) * Math.min(158, gcfg.kind === 'reed' ? 122 : 148);
-    const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-    field.sample(x, z, 0.8, s);
-    if (s.slope > gcfg.maxSlope) continue;
-    if (fluid) {
-      if (fluid.type === 'lava' && s.h < fluid.level + 0.5) continue;
-      if (gcfg.kind === 'reed') { if (s.h < fluid.level - 0.32 || s.h > fluid.level + 1.2) continue; }
-      else if (s.h < fluid.level + 0.08) continue;
+  const scatterGround = (gcfg) => {
+    const items = [];
+    const target = Math.round(gcfg.count * density);
+    const kind = gcfg.kind || 'tuft';
+    const maxRad = Math.min(158, kind === 'reed' ? 122 : (gcfg.radius ?? 148));
+    for (let attempt = 0; attempt < target * 9 && items.length < target; attempt++) {
+      // Disc sampling concentrated inside the playable bowl.
+      const a = rng() * Math.PI * 2;
+      const rad = Math.sqrt(rng()) * maxRad;
+      const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      field.sample(x, z, 0.8, s);
+      if (s.slope > gcfg.maxSlope) continue;
+      if (s.h < (gcfg.minH ?? -1e9) || s.h > (gcfg.maxH ?? 1e9)) continue;
+      if (fluid) {
+        if (fluid.type === 'lava' && s.h < fluid.level + 0.5) continue;
+        if (kind === 'reed') { if (s.h < fluid.level - 0.32 || s.h > fluid.level + 1.2) continue; }
+        else if (s.h < fluid.level + (kind === 'flower' ? 0.5 : 0.08)) continue;
+      }
+      if (trailDist(trail, x, z, 8) < (kind === 'flower' || kind === 'pebble' ? 2.3 : 2.0)) continue;
+      if (nearRoutePoint(route, x, z, 3.2)) continue;
+      const scale = randRange(rng, gcfg.scale[0], gcfg.scale[1]);
+      items.push({
+        x, y: s.h - 0.03, z, yaw: rng() * Math.PI * 2,
+        sx: scale, sy: scale * randRange(rng, 0.85, 1.2), sz: scale,
+        color: pick(rng, gcfg.colors), bright: randRange(rng, 0.82, 1.1),
+      });
     }
-    if (trailDist(trail, x, z, 8) < 2.0) continue;
-    if (nearRoutePoint(route, x, z, 3.2)) continue;
-    const scale = randRange(rng, gcfg.scale[0], gcfg.scale[1]);
-    groundItems.push({
-      x, y: s.h - 0.03, z, yaw: rng() * Math.PI * 2,
-      sx: scale, sy: scale * randRange(rng, 0.85, 1.2), sz: scale,
-      color: pick(rng, gcfg.colors), bright: randRange(rng, 0.82, 1.1),
-    });
-  }
-  stats.ground = groundItems.length;
-  if (groundItems.length) {
-    const kindGeo = gcfg.kind === 'reed' ? geos.reed : gcfg.kind === 'charredtuft' ? geos.charredtuft : gcfg.kind === 'drybush' ? geos.drybushGround : geos.tuft;
-    const windAmp = gcfg.kind === 'reed' ? 0.42 : gcfg.kind === 'drybush' ? 0.12 : 0.2;
-    const mat = makeWindMaterial(windUniform, windAmp, { flatShading: false });
-    const m = makeInstanced(kindGeo, mat, groundItems, false, false);
+    return items;
+  };
+  const buildGround = (gcfg, items) => {
+    if (!items.length) return;
+    let m;
+    if (gcfg.kind === 'flower') {
+      m = makeInstanced(geos.flower, makeWindMaterial(windUniform, 0.24, { flatShading: false }), items, false, false);
+      m.receiveShadow = true;
+    } else if (gcfg.kind === 'pebble') {
+      m = makeInstanced(geos.pebble, stoneMaterial(0.96), items, false, true);
+    } else {
+      const kindGeo = gcfg.kind === 'reed' ? geos.reed : gcfg.kind === 'charredtuft' ? geos.charredtuft : gcfg.kind === 'drybush' ? geos.drybushGround : geos.tuft;
+      const windAmp = gcfg.kind === 'reed' ? 0.42 : gcfg.kind === 'drybush' ? 0.12 : 0.2;
+      m = makeInstanced(kindGeo, makeWindMaterial(windUniform, windAmp, { flatShading: false }), items, false, false);
+    }
     m.name = 'ground-' + gcfg.kind; group.add(m);
+  };
+  const groundItems = scatterGround(dec.ground);
+  stats.ground = groundItems.length;
+  buildGround(dec.ground, groundItems);
+  if (dec.ground2) {
+    const g2 = scatterGround(dec.ground2);
+    stats.ground2 = g2.length;
+    buildGround(dec.ground2, g2);
   }
 
   return { group, windUniform, stats };

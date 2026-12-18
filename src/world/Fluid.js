@@ -16,7 +16,7 @@ void main() {
 const FLUID_FRAG = /* glsl */`
 precision highp float;
 varying vec3 vWorld;
-uniform float uTime, uHalf, uLevel, uOpacity, uWaveScale, uFlowSpeed, uReflectivity, uRoughness, uEmissive, uFogDensity;
+uniform float uTime, uHalf, uLevel, uOpacity, uWaveScale, uFlowSpeed, uReflectivity, uRoughness, uEmissive, uFogDensity, uRain;
 uniform vec3 uCamPos, uShallow, uDeep, uFoam, uSunDir, uSunColor, uZenith, uMid, uHorizon, uFogColor;
 uniform sampler2D uHeightTex;
 
@@ -36,6 +36,16 @@ float fbm3(vec2 p) {
   float s = 0.0, a = 0.5;
   for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.07 + vec2(11.3, 7.1); a *= 0.5; }
   return s / 0.875;
+}
+float rainRing(vec2 p, float t) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p) - 0.5;
+  float rnd = hash21(cell);
+  float tt = fract(t * (0.33 + 0.33 * rnd) + rnd * 7.0);
+  vec2 c = (vec2(hash21(cell + 3.1), hash21(cell + 7.7)) - 0.5) * 0.5;
+  float d = length(f - c);
+  float r = tt * 0.46;
+  return smoothstep(0.05, 0.0, abs(d - r)) * (1.0 - tt) * (1.0 - tt);
 }
 float waveH(vec2 p, float t) {
   float h = 0.0;
@@ -112,6 +122,14 @@ void main() {
     float glint = pow(vnoise(vWorld.xz * 17.0 + uTime * 0.7), 8.0);
     colr += uSunColor * glint * 0.3 * uReflectivity * (1.0 - depthT * 0.5);
 
+    // Raindrop ripple rings spreading across wet water and mud.
+    if (uRain > 0.01) {
+      float rip = rainRing(vWorld.xz * 1.35, uTime) + 0.65 * rainRing(vWorld.xz * 2.7 + 11.3, uTime * 1.27);
+      rip = clamp(rip, 0.0, 1.0) * uRain * (1.0 - smoothstep(38.0, 74.0, length(uCamPos - vWorld)));
+      colr += (uSunColor * 0.22 + vec3(0.32, 0.34, 0.36)) * rip * 0.46;
+      alpha = max(alpha, rip * 0.42);
+    }
+
     col = colr;
     alpha = mix(0.66, uOpacity, smoothstep(0.0, 0.42, depth));
     alpha = max(alpha, foam * 0.85);
@@ -154,6 +172,7 @@ export class FluidPlane {
       uReflectivity: { value: f.reflectivity },
       uRoughness: { value: f.roughness },
       uEmissive: { value: f.emissive || 0 },
+      uRain: { value: def.weather === 'rain' ? 1.0 : 0.0 },
       uFogDensity: { value: sky.fogDensity },
       uCamPos: { value: new THREE.Vector3() },
       uShallow: { value: new THREE.Color(f.shallow) },

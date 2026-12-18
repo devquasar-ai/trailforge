@@ -10,6 +10,7 @@ import { createDecor, createLandmarks, createBackdrop, createBoundary } from './
 import { RouteVisuals } from './RouteVisuals.js';
 import { ParticleSystem, WeatherSystem } from './Particles.js';
 import { TireTracks } from './TireTracks.js';
+import { MistLayer } from './Mist.js';
 
 const envCache = new Map();
 const TERRAIN_SEGMENTS = { low: 128, medium: 176, high: 224, ultra: 288 };
@@ -109,6 +110,8 @@ export class World {
     this.particles = new ParticleSystem(scene, PARTICLE_COUNTS[settings.particles] || 950);
     this.tracks = new TireTracks(scene, def.dust.tracks, 1300);
     this.weather = def.weather ? new WeatherSystem(scene, def.weather) : null;
+    this.mist = def.mist ? new MistLayer(this.field, def, this.seed) : null;
+    if (this.mist) this.group.add(this.mist.mesh);
     this.elapsed = 0;
     this._tmpV = new THREE.Vector3();
     this._tmpFocus = new THREE.Vector3();
@@ -184,6 +187,7 @@ export class World {
     if (this.fluid) this.fluid.update(dt, camera);
     if (this.decor) this.decor.windUniform.value = this.elapsed;
     if (this.weather) this.weather.update(dt, camera);
+    if (this.mist) this.mist.update(dt, camera);
     // Lava glow flicker.
     if (this.lavaLight) {
       this.lavaLight.intensity = 260 + 40 * Math.sin(this.elapsed * 2.1) + 20 * Math.sin(this.elapsed * 5.7);
@@ -202,6 +206,7 @@ export class World {
     if (this.particles) this.particles.dispose();
     if (this.tracks) this.tracks.dispose();
     if (this.weather) this.weather.dispose();
+    if (this.mist) this.mist.dispose();
     this.group.traverse((o) => {
       if (o.isMesh || o.isPoints || o.isLine || o.isLineSegments) {
         // Geometry may be shared across instanced meshes; disposing per mesh is safe (double dispose ignored).

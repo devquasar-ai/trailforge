@@ -57,6 +57,8 @@ let s = await snap();
 check('boots to camp on Pine Ridge with Trail Scout', s.state === 'menu' && s.terrain === 'pine' && s.vehicle === 'trailscout', `world built in ${s.worldMs} ms`);
 check('camp UI renders 7 biomes + 5 rigs', await page.locator('.terrain-tile').count() === 7 && await page.locator('#menu-terrain-name').textContent() === 'Pine Ridge');
 check('goal panel lists 3 star objectives', await page.locator('.menu-obj').count() === 3);
+const vis = await page.evaluate(() => { const g = window.__trailforge.game; return { mist: g.world.mist?.count || 0, dof: g.bokehPass.enabled, flowers: g.world.decor.stats.ground2 || 0, shadow: g._contactShadow.visible, grade: g.gradePass.uniforms.uSaturation.value }; });
+check('visual pass active: showcase DOF, mist layer, wildflowers, contact shadow, biome grade', vis.mist >= 14 && vis.dof && vis.flowers > 400 && vis.shadow && Math.abs(vis.grade - 1.08) < 0.001, JSON.stringify(vis));
 
 // keyboard nav
 await page.keyboard.press('ArrowRight'); await page.waitForTimeout(250); await waitIdle();
@@ -142,6 +144,7 @@ let run = await page.evaluate(() => { const g = window.__trailforge.game; return
 check('expedition starts with audio unlocked, clock waiting', run.state === 'playing' && !run.started && run.audio === 'running' && run.driving && run.visible, JSON.stringify(run));
 const audioNow = await page.evaluate(() => window.__trailforge.audioInfo());
 check('engine audio graph runs with the Scout voicing', audioNow.active && audioNow.ctxState === 'running' && audioNow.vehicle === 'trailscout' && audioNow.osc.length === 4, JSON.stringify({ v: audioNow.vehicle, osc: audioNow.osc }));
+check('depth of field turns off while driving (gameplay stays sharp)', !(await page.evaluate(() => window.__trailforge.game.bokehPass.enabled)));
 await page.keyboard.down('KeyW'); await page.waitForTimeout(1900);
 s = await snap();
 check('W accelerates the rig and starts the clock', s.kmh > 20 && s.started && s.timer > 0.9, `${s.kmh.toFixed(0)} km/h · timer ${s.timer.toFixed(2)} s`);
