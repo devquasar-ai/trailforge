@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.3.0 — detailed vehicle models & axles (branch `v1.3-car-models`)
+
+Model-only pass on top of v1.2: no physics, balance or terrain changes.
+
+### Added
+- **Live animated suspension & driveline** (`buildSuspension` in `VehicleModel.js`, updated every frame from the physics wheels inside `syncVehicleModel`):
+  - solid axle beams (tube, hub flanges, link brackets) with bolted differential pumpkins, pinion snouts and spinning pinion yokes — axle groups translate and roll with left/right wheel travel;
+  - independent front ends: upper/lower wishbones, tie rods, CV half-shafts, centre differential housing, telescoping coilovers with helical springs;
+  - leaf-spring packs + shocks (Scout rear, Bog Titan front/mid/rear), trailing arms + upper links + coilovers (Raptor & Apex rear), 4-links + coilovers (Kraken), and drive shafts (incl. 6×6 through-drive shaft between middle and rear diffs);
+  - removed the old static placeholder springs/arms from the Raptor and Kraken builders.
+- **Wheel detail**: split spokes with cross braces, outer rim lip ring, 12 beadlock bolts per side, 6 lug nuts per hub, brake discs and red brake calipers.
+- **Body detail**: door seams, fuel fillers, wipers, hood pins, grille badges, bed tie-downs, tailgate handles/hinges, wheel-arch liners, rock lights, seat harnesses, louvers/vents, rear ladders, traction boards, canopy windows & straps, hull hatches, mud flaps, tow hooks, chase/rear LED bars, and underbody fuel tanks, gearboxes and transfer cases on the five rigs.
+- **Canvas-rendered number plates** (TF-04, DUNE-7, BOG-6X, KRAKN, APEX-1) on every rig; Bog Titan spare wheel moved off-centre to show the rear diff.
+
+### Changed
+- README/CHANGELOG/PROVENANCE and the screenshot gallery refreshed for the new models.
+
 ## v1.2.0 — visual pass (branch `v1.2-visuals`)
 
 Polish pass on top of v1.1, focused purely on visuals (no gameplay/physics changes; sim balance untouched).
